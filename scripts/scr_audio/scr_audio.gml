@@ -38,6 +38,16 @@ function audio_build_playlist() {
 			array_push(music_track_names, _candidates[_i].label);
 		}
 	}
+	// Shuffle playlist order (Fisher-Yates)
+	for (var _k = array_length(music_tracks) - 1; _k > 0; _k--) {
+		var _j = irandom(_k);
+		var _tmp_t = music_tracks[_k];
+		music_tracks[_k] = music_tracks[_j];
+		music_tracks[_j] = _tmp_t;
+		var _tmp_n = music_track_names[_k];
+		music_track_names[_k] = music_track_names[_j];
+		music_track_names[_j] = _tmp_n;
+	}
 }
 
 function audio_get_track_label() {
