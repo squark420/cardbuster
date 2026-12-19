@@ -1,0 +1,13 @@
+Kenney Audio Packs (CC0 1.0 Universal - Public Domain)
+Author: Kenney (https://kenney.nl)
+Packs used:
+- Casino Audio (cardPlace1, cardPlace2, cardShuffle, cardSlide1, cardSlide3, cardShove2, chipsCollide1)
+- UI Audio (click1, rollover2, switch10)
+- Digital Audio (twoTone2, powerUp7, phaseJump2, phaserDown2, zapThreeToneDown, highDown, lowDown)
+- Jingle Sounds (jingles_HIT01, jingles_STEEL02, jingles_SAX07)
+- Impact Sounds (impactPunch_heavy, impactMining, impactMetal_heavy_001)
+- Sci-Fi Sounds (forceField_002, laserLarge_001)
+- Interface Sounds (back_002, glass_005, drop_002, confirmation_002)
+
+License: Creative Commons Zero (CC0 1.0 Universal)
+You are free to use these assets in personal and commercial projects without attribution.

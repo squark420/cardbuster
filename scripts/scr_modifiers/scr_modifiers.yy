@@ -1,0 +1,13 @@
+{
+  "$GMScript":"v1",
+  "%Name":"scr_modifiers",
+  "isCompatibility":false,
+  "isDnD":false,
+  "name":"scr_modifiers",
+  "parent":{
+    "name":"Karcianka",
+    "path":"Karcianka.yyp",
+  },
+  "resourceType":"GMScript",
+  "resourceVersion":"2.0",
+}

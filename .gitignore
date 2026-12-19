@@ -1,0 +1,16 @@
+# GameMaker build artifacts & local config
+output/
+*.yyp.bak
+*.user
+settings.ini
+
+# Loose root music duplicates / corrupt download (tracked tracks live in sounds/snd_music_*/)
+/muzyka*.mp3
+
+# AI instruction files (never commit)
+GEMINI.md
+gemini.md
+
+# OS files
+.DS_Store
+Thumbs.db
