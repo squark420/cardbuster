@@ -23,7 +23,7 @@ if (ui_focus_field == "" && is_connected && client_state != undefined && keyboar
 	}
 }
 
-if (is_connected && client_state != undefined && client_state.mode_id == MODE_COUNTING && client_state.phase >= PHASE_BIDDING && client_state.phase <= PHASE_PLAY && keyboard_check_pressed(vk_tab)) {
+if (is_connected && client_state != undefined && (client_state.mode_id == MODE_COUNTING || client_state.mode_id == MODE_BLUFF) && client_state.phase >= PHASE_BIDDING && client_state.phase <= PHASE_PLAY && keyboard_check_pressed(vk_tab)) {
 	ui_deck_tracker_open = !ui_deck_tracker_open;
 }
 

@@ -1,4 +1,4 @@
-/// @description 77-card deck builder (12 special types), Pity deal, stack evaluator v2.3, damage math, and tactical estimators
+/// @description 77-card deck builder (12 special types), stack evaluator, damage math, and tactical estimators
 
 function deck_make_card(_uid, _card_type, _weight) {
 	return {
@@ -8,7 +8,7 @@ function deck_make_card(_uid, _card_type, _weight) {
 	};
 }
 
-function deck_build_75() {
+function deck_build_77() {
 	var _deck = [];
 	var _uid = 1;
 
@@ -56,150 +56,6 @@ function deck_shuffle_array(_arr) {
 		_arr[_j] = _tmp;
 	}
 	return _arr;
-}
-
-function card_is_safe_control(_card) {
-	if (_card.card_type == CARD_NORMAL && _card.weight <= 1) return true;
-	if (_card.card_type == CARD_REDUCE) return true;
-	if (_card.card_type == CARD_RESET) return true;
-	if (_card.card_type == CARD_UNDO) return true;
-	if (_card.card_type == CARD_NULL) return true;
-	return false;
-}
-
-function hand_passes_pity(_hand, _hand_size) {
-	var _spec_count = 0;
-	var _safe_count = 0;
-	var _maxes_count = 0;
-	var _n = array_length(_hand);
-	for (var _i = 0; _i < _n; _i++) {
-		var _c = _hand[_i];
-		if (card_is_special(_c.card_type)) _spec_count++;
-		if (card_is_safe_control(_c)) _safe_count++;
-		if (_c.card_type == CARD_NORMAL && _c.weight == 4) _maxes_count++;
-	}
-
-	var _min_spec = 1;
-	var _max_spec = (_hand_size <= 4) ? 2 : 3;
-	if (_spec_count < _min_spec || _spec_count > _max_spec) return false;
-	if (_safe_count < 1) return false;
-	if (_maxes_count >= _hand_size) return false;
-	return true;
-}
-
-function deck_deal_with_pity(_hand_size) {
-	var _hands = [[], [], [], []];
-	var _remaining = [];
-	var _found = false;
-
-	for (var _attempt = 0; _attempt < 80; _attempt++) {
-		var _deck = deck_build_75();
-		deck_shuffle_array(_deck);
-
-		_hands = [[], [], [], []];
-		var _idx = 0;
-		for (var _s = 0; _s < 4; _s++) {
-			for (var _c = 0; _c < _hand_size; _c++) {
-				array_push(_hands[_s], _deck[_idx]);
-				_idx++;
-			}
-		}
-
-		var _all_ok = true;
-		for (var _s = 0; _s < 4; _s++) {
-			if (!hand_passes_pity(_hands[_s], _hand_size)) {
-				_all_ok = false;
-				break;
-			}
-		}
-
-		if (_all_ok) {
-			_remaining = [];
-			for (var _r = _idx; _r < array_length(_deck); _r++) {
-				array_push(_remaining, _deck[_r]);
-			}
-			_found = true;
-			break;
-		}
-	}
-
-	// Deterministic swap repair fallback
-	if (!_found) {
-		var _deck = deck_build_75();
-		deck_shuffle_array(_deck);
-		_hands = [[], [], [], []];
-		var _idx = 0;
-		for (var _s = 0; _s < 4; _s++) {
-			for (var _c = 0; _c < _hand_size; _c++) {
-				array_push(_hands[_s], _deck[_idx]);
-				_idx++;
-			}
-		}
-		_remaining = [];
-		for (var _r = _idx; _r < array_length(_deck); _r++) {
-			array_push(_remaining, _deck[_r]);
-		}
-
-		var _max_spec = (_hand_size <= 4) ? 2 : 3;
-		for (var _s = 0; _s < 4; _s++) {
-			var _guard = 0;
-			while (!hand_passes_pity(_hands[_s], _hand_size) && _guard < 24) {
-				_guard++;
-				var _spec_c = 0;
-				var _safe_c = 0;
-				for (var _i = 0; _i < _hand_size; _i++) {
-					if (card_is_special(_hands[_s][_i].card_type)) _spec_c++;
-					if (card_is_safe_control(_hands[_s][_i])) _safe_c++;
-				}
-
-				var _swap_hand_idx = -1;
-				var _want_special = -1;
-				var _want_safe = false;
-
-				if (_spec_c > _max_spec) {
-					for (var _i = 0; _i < _hand_size; _i++) {
-						if (card_is_special(_hands[_s][_i].card_type)) { _swap_hand_idx = _i; break; }
-					}
-					_want_special = 0;
-				} else if (_spec_c < 1) {
-					for (var _i = 0; _i < _hand_size; _i++) {
-						if (!card_is_special(_hands[_s][_i].card_type) && !card_is_safe_control(_hands[_s][_i])) {
-							_swap_hand_idx = _i; break;
-						}
-					}
-					if (_swap_hand_idx < 0) _swap_hand_idx = 0;
-					_want_special = 1;
-				} else if (_safe_c < 1) {
-					for (var _i = 0; _i < _hand_size; _i++) {
-						if (!card_is_safe_control(_hands[_s][_i])) { _swap_hand_idx = _i; break; }
-					}
-					_want_safe = true;
-				}
-
-				if (_swap_hand_idx < 0) break;
-
-				var _rem_idx = -1;
-				for (var _j = 0; _j < array_length(_remaining); _j++) {
-					var _rc = _remaining[_j];
-					if (_want_safe && !card_is_safe_control(_rc)) continue;
-					if (_want_special == 0 && card_is_special(_rc.card_type)) continue;
-					if (_want_special == 1 && !card_is_special(_rc.card_type)) continue;
-					_rem_idx = _j;
-					break;
-				}
-				if (_rem_idx < 0) break;
-
-				var _tmp = _hands[_s][_swap_hand_idx];
-				_hands[_s][_swap_hand_idx] = _remaining[_rem_idx];
-				_remaining[_rem_idx] = _tmp;
-			}
-		}
-	}
-
-	return {
-		hands: _hands,
-		draw_pile: _remaining
-	};
 }
 
 function stack_evaluate(_raw_plays, _mod_id, _base_limit = LIMIT_MAX) {
@@ -261,6 +117,7 @@ function stack_evaluate(_raw_plays, _mod_id, _base_limit = LIMIT_MAX) {
 	var _eff_limit = _base_limit;
 	var _next_mult = 1;
 	var _turn_dir = 1;
+	var _has_prev_card = false;
 	var _prev_delta = 0;
 	var _prev_was_reset = false;
 
@@ -331,7 +188,7 @@ function stack_evaluate(_raw_plays, _mod_id, _base_limit = LIMIT_MAX) {
 				_bank_val += _em_v * _in_mult;
 				break;
 			case CARD_MIRROR:
-				var _mir_base = (_sup || _k == 0 || _prev_was_reset) ? 0 : _prev_delta;
+				var _mir_base = (_sup || !_has_prev_card || _prev_was_reset) ? 0 : _prev_delta;
 				var _mir_v = mod_apply_special_echo(_mir_base, _echo);
 				_bank_val += _mir_v * _in_mult;
 				break;
@@ -350,12 +207,15 @@ function stack_evaluate(_raw_plays, _mod_id, _base_limit = LIMIT_MAX) {
 				break;
 		}
 
-		if (_is_reset_now) {
-			_prev_was_reset = true;
-			_prev_delta = 0;
-		} else {
-			_prev_was_reset = false;
-			_prev_delta = _bank_val - _before;
+		if (_node.card_type != CARD_VIRTUAL_WEIGHT) {
+			_has_prev_card = true;
+			if (_is_reset_now) {
+				_prev_was_reset = true;
+				_prev_delta = 0;
+			} else {
+				_prev_was_reset = false;
+				_prev_delta = _bank_val - _before;
+			}
 		}
 	}
 
@@ -370,11 +230,13 @@ function stack_evaluate(_raw_plays, _mod_id, _base_limit = LIMIT_MAX) {
 	};
 }
 
-function calc_round_damage(_excess, _is_false_check, _losing_team, _bidding_team, _mod_id, _mode_id = MODE_COUNTING, _hp_stake = 0) {
+function calc_round_damage(_excess, _is_false_check, _losing_team, _bidding_team, _mod_id, _mode_id = MODE_COUNTING, _hp_stake = 0, _is_empty_deck = false) {
 	var _mdef = modifier_get(_mod_id);
 	var _base_dmg = 0;
 
-	if (_is_false_check) {
+	if (_is_empty_deck) {
+		_base_dmg = 2;
+	} else if (_is_false_check) {
 		_base_dmg = 1;
 	} else if (_excess <= 0) {
 		_base_dmg = 0;
@@ -406,7 +268,7 @@ function calc_round_damage(_excess, _is_false_check, _losing_team, _bidding_team
 }
 
 function deck_build_unknown_pool(_known_uids) {
-	var _full = deck_build_75();
+	var _full = deck_build_77();
 	var _pool = [];
 	var _klen = array_length(_known_uids);
 	for (var _i = 0; _i < array_length(_full); _i++) {
@@ -618,6 +480,11 @@ function tactical_build_deck_tracker(_st) {
 			array_push(_known, _st.my_known_partner_cards[_k].uid);
 		}
 	}
+	if (variable_struct_exists(_st, "discard_pile_cards") && is_array(_st.discard_pile_cards)) {
+		for (var _d = 0; _d < array_length(_st.discard_pile_cards); _d++) {
+			array_push(_known, _st.discard_pile_cards[_d].uid);
+		}
+	}
 	var _pool = deck_build_unknown_pool(_known);
 	var _norm_rem = [0, 0, 0, 0, 0];
 	var _spec_types = [CARD_HEAVY, CARD_MULTIPLIER, CARD_REDUCE, CARD_UNDO, CARD_REVERSE, CARD_RESET, CARD_SKIP, CARD_CLAMP, CARD_EMP, CARD_MIRROR, CARD_SURGE, CARD_NULL];
@@ -726,6 +593,11 @@ function tactical_eval_counting_hover(_st, _hover_card) {
 				array_push(_known, _kc.uid);
 				array_push(_kp_in_hand, _kc);
 			}
+		}
+	}
+	if (variable_struct_exists(_st, "discard_pile_cards") && is_array(_st.discard_pile_cards)) {
+		for (var _d = 0; _d < array_length(_st.discard_pile_cards); _d++) {
+			array_push(_known, _st.discard_pile_cards[_d].uid);
 		}
 	}
 	var _pool = deck_build_unknown_pool(_known);

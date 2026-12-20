@@ -29,8 +29,42 @@ function server_start_fresh_match() {
 	srv.round_number = 0;
 	srv.winner_team = -1;
 	srv.log_history = [];
+	for (var _s = 0; _s < 4; _s++) {
+		srv.seats[_s].hand = [];
+		srv.seats[_s].ready_next = false;
+	}
+	srv.table_plays = [];
+	srv.trade_offer_cards = [];
+	srv.trade_known_for_winner = [];
+	srv.trade_known_for_partner = [];
+	srv.trade_stage = 0;
+	srv.trade_count = 0;
+	srv.draw_pile = deck_build_77();
+	deck_shuffle_array(srv.draw_pile);
+	srv.discard_pile = [];
+	srv.deck_reshuffle_count = 0;
+	srv.round_dealt_pool_anon = [];
 	server_reset_match_stats();
 	server_start_round();
+}
+
+function server_draw_one_card() {
+	if (array_length(srv.draw_pile) == 0) {
+		if (array_length(srv.discard_pile) > 0) {
+			for (var _i = 0; _i < array_length(srv.discard_pile); _i++) {
+				array_push(srv.draw_pile, srv.discard_pile[_i]);
+			}
+			srv.discard_pile = [];
+			deck_shuffle_array(srv.draw_pile);
+			srv.deck_reshuffle_count++;
+			server_push_log("PRZETASOWANIE TALII!");
+		} else {
+			return undefined;
+		}
+	}
+	var _card = srv.draw_pile[0];
+	array_delete(srv.draw_pile, 0, 1);
+	return _card;
 }
 
 function server_init_match(_host_nick) {
@@ -44,7 +78,8 @@ function server_init_match(_host_nick) {
 		start_hp: TEAM_START_HP_STAKE,
 		hp_stake: 0,
 		turn_timer_sec: 0,
-		timer_frames: 0,
+		timer_sec_rem: 0,
+		timer_last_sent_sec: -1,
 		match_paused: false,
 		pause_reason: "",
 		host_seat: 0,
@@ -52,11 +87,14 @@ function server_init_match(_host_nick) {
 		round_starter: 0,
 		play_starter: -1,
 		forced_plays_left: 1,
-		bot_delay_frames: 30,
+		bot_delay_sec: 0.5,
 		mod_id: MOD_HOT_START,
 		team_hp: [TEAM_START_HP_STAKE, TEAM_START_HP_STAKE],
 		seats: [],
 		draw_pile: [],
+		discard_pile: [],
+		deck_reshuffle_count: 0,
+		round_dealt_pool_anon: [],
 		table_plays: [],
 		active_seat: 0,
 		current_bid: -1,
@@ -148,6 +186,14 @@ function server_handle_network_packet(_sock_id, _pkt) {
 			}
 		}
 
+		if (!variable_struct_exists(_pkt, "protocol_version") || !is_numeric(_pkt.protocol_version) || is_bool(_pkt.protocol_version) || _pkt.protocol_version != PROTOCOL_VERSION) {
+			net_send_packet(_sock_id, {
+				pkt_type: PKT_REJECT,
+				reason: "Niezgodna wersja gry (wymagany protokol v" + string(PROTOCOL_VERSION) + "). Zaktualizuj gre."
+			});
+			return;
+		}
+
 		var _nick_in = variable_struct_exists(_pkt, "nick") ? string_trim(string(_pkt.nick)) : "Gracz";
 		if (_nick_in == "") _nick_in = "Gracz";
 
@@ -232,9 +278,11 @@ function server_on_socket_disconnect(_sock_id) {
 
 function server_reset_turn_timer() {
 	if (srv.turn_timer_sec > 0) {
-		srv.timer_frames = srv.turn_timer_sec * 60;
+		srv.timer_sec_rem = srv.turn_timer_sec;
+		srv.timer_last_sent_sec = ceil(srv.timer_sec_rem);
 	} else {
-		srv.timer_frames = 0;
+		srv.timer_sec_rem = 0;
+		srv.timer_last_sent_sec = -1;
 	}
 }
 
@@ -246,13 +294,54 @@ function server_start_round() {
 	var _mdef = modifier_get(srv.mod_id);
 	var _max_lim = modifier_get_max_limit(srv.mod_id);
 
-	var _deal = deck_deal_with_pity(_mdef.start_hand_size);
-	for (var _s = 0; _s < 4; _s++) {
-		srv.seats[_s].hand = _deal.hands[_s];
-		srv.seats[_s].ready_next = false;
+	if (srv.round_number > 1) {
+		for (var _s = 0; _s < 4; _s++) {
+			var _h = srv.seats[_s].hand;
+			for (var _hi = 0; _hi < array_length(_h); _hi++) {
+				array_push(srv.discard_pile, _h[_hi]);
+			}
+			srv.seats[_s].hand = [];
+		}
+		for (var _ti = 0; _ti < array_length(srv.table_plays); _ti++) {
+			array_push(srv.discard_pile, srv.table_plays[_ti].card);
+		}
+		srv.table_plays = [];
+		for (var _oi = 0; _oi < array_length(srv.trade_offer_cards); _oi++) {
+			array_push(srv.discard_pile, srv.trade_offer_cards[_oi]);
+		}
+		srv.trade_offer_cards = [];
 	}
 
-	srv.draw_pile = _deal.draw_pile;
+	for (var _s = 0; _s < 4; _s++) {
+		srv.seats[_s].hand = [];
+		srv.seats[_s].ready_next = false;
+		for (var _ci = 0; _ci < _mdef.start_hand_size; _ci++) {
+			var _dc = server_draw_one_card();
+			if (_dc != undefined) {
+				array_push(srv.seats[_s].hand, _dc);
+			}
+		}
+	}
+
+	if (srv.mode_id == MODE_BLUFF) {
+		srv.round_dealt_pool_anon = [];
+		for (var _s = 0; _s < 4; _s++) {
+			var _sh = srv.seats[_s].hand;
+			for (var _hi = 0; _hi < array_length(_sh); _hi++) {
+				array_push(srv.round_dealt_pool_anon, {
+					card_type: _sh[_hi].card_type,
+					weight: _sh[_hi].weight
+				});
+			}
+		}
+		array_sort(srv.round_dealt_pool_anon, function(_a, _b) {
+			if (_a.card_type != _b.card_type) return _a.card_type - _b.card_type;
+			return _a.weight - _b.weight;
+		});
+	} else {
+		srv.round_dealt_pool_anon = [];
+	}
+
 	srv.table_plays = [];
 	srv.hp_stake = 0;
 	srv.forced_plays_left = 1;
@@ -268,9 +357,15 @@ function server_start_round() {
 	if (srv.start_variant == START_VAR_ROTATING_CAPTAIN) {
 		srv.bid_winner = srv.round_starter;
 		srv.current_bid = 0;
+		srv.hp_stake = 0;
 		srv.active_seat = srv.bid_winner;
-		srv.phase = PHASE_SEMI_TRADE;
-		server_push_log("Runda " + string(srv.round_number) + " (" + _mdef.name + ") - Kapitan: " + srv.seats[srv.bid_winner].nick + " (handel K-za-K).");
+		if (srv.mode_id == MODE_BLUFF) {
+			srv.phase = PHASE_SET_LIMIT;
+			server_push_log("Runda " + string(srv.round_number) + " (" + _mdef.name + ") - Kapitan: " + srv.seats[srv.bid_winner].nick + " (wybor limitu i startera).");
+		} else {
+			srv.phase = PHASE_SEMI_TRADE;
+			server_push_log("Runda " + string(srv.round_number) + " (" + _mdef.name + ") - Kapitan: " + srv.seats[srv.bid_winner].nick + " (handel K-za-K).");
+		}
 	} else {
 		srv.bid_winner = -1;
 		srv.current_bid = 0;
@@ -314,13 +409,18 @@ function server_has_unique_uids_in_hand(_seat, _uids) {
 }
 
 function server_enter_semi_trade() {
-	srv.phase = PHASE_SEMI_TRADE;
+	srv.hp_stake = max(0, srv.current_bid);
 	srv.trade_stage = 0;
 	srv.trade_count = 0;
 	srv.trade_offer_cards = [];
 	srv.active_seat = srv.bid_winner;
-	srv.hp_stake = max(0, srv.current_bid);
-	srv.log_msg = srv.seats[srv.bid_winner].nick + " wygral stawke +" + string(srv.hp_stake) + " HP. Opcjonalny handel K-za-K.";
+	if (srv.mode_id == MODE_BLUFF) {
+		srv.phase = PHASE_SET_LIMIT;
+		server_push_log(srv.seats[srv.bid_winner].nick + " wygral stawke +" + string(srv.hp_stake) + " HP. Wybor limitu i startera.");
+	} else {
+		srv.phase = PHASE_SEMI_TRADE;
+		server_push_log(srv.seats[srv.bid_winner].nick + " wygral stawke +" + string(srv.hp_stake) + " HP. Opcjonalny handel K-za-K.");
+	}
 	server_reset_turn_timer();
 }
 
@@ -358,9 +458,9 @@ function server_advance_bidding_turn() {
 	server_reset_turn_timer();
 }
 
-function server_finish_round(_excess, _is_false_check, _losing_team, _culprit_seat, _reason_text) {
+function server_finish_round(_excess, _is_false_check, _losing_team, _culprit_seat, _reason_text, _is_empty_deck = false) {
 	var _bidding_team = seat_get_team(srv.bid_winner);
-	var _dmg = calc_round_damage(_excess, _is_false_check, _losing_team, _bidding_team, srv.mod_id, srv.mode_id, srv.hp_stake);
+	var _dmg = calc_round_damage(_excess, _is_false_check, _losing_team, _bidding_team, srv.mod_id, srv.mode_id, srv.hp_stake, _is_empty_deck);
 	var _eval = stack_evaluate(srv.table_plays, srv.mod_id, srv.round_limit);
 
 	srv.team_hp[_losing_team] = max(0, srv.team_hp[_losing_team] - _dmg.total_dmg);
@@ -515,8 +615,19 @@ function server_handle_action(_seat, _act) {
 		srv.team_hp = [srv.start_hp, srv.start_hp];
 		srv.round_number = 0;
 		srv.hp_stake = 0;
+		srv.draw_pile = [];
+		srv.discard_pile = [];
+		srv.table_plays = [];
+		srv.trade_offer_cards = [];
+		srv.trade_stage = 0;
+		srv.trade_count = 0;
+		srv.trade_known_for_winner = [];
+		srv.trade_known_for_partner = [];
+		srv.deck_reshuffle_count = 0;
+		srv.round_dealt_pool_anon = [];
 		srv.last_reveal = undefined;
 		srv.log_history = [];
+		server_reset_turn_timer();
 		server_reset_match_stats();
 		for (var _s = 0; _s < 4; _s++) {
 			if (!srv.seats[_s].connected) {
@@ -524,6 +635,7 @@ function server_handle_action(_seat, _act) {
 				srv.seats[_s].nick = "";
 			}
 			srv.seats[_s].hand = [];
+			srv.seats[_s].ready_next = false;
 		}
 		server_push_log("Host wrocil do lobby.");
 		server_broadcast_state();
@@ -694,7 +806,7 @@ function server_handle_action(_seat, _act) {
 		return;
 	}
 
-	// K-za-K semi-open trade with partner (0 <= K <= min(hand_w, hand_p))
+	// K-za-K 3-stage semi-open trade with partner (0 <= K <= min(hand_w, hand_p))
 	if (srv.phase == PHASE_SEMI_TRADE) {
 		var _partner = (srv.bid_winner + 2) mod 4;
 		if (srv.trade_stage == 0 && _seat == srv.bid_winner && _kind == "TRADE_OFFER") {
@@ -704,8 +816,11 @@ function server_handle_action(_seat, _act) {
 			var _max_k = min(array_length(srv.seats[srv.bid_winner].hand), array_length(srv.seats[_partner].hand));
 			if (_k == 0) {
 				srv.phase = PHASE_SET_LIMIT;
+				srv.trade_stage = 0;
+				srv.trade_count = 0;
+				srv.trade_offer_cards = [];
 				srv.active_seat = srv.bid_winner;
-				srv.log_msg = srv.seats[srv.bid_winner].nick + " pominal handel. Wybor limitu i startera.";
+				server_push_log(srv.seats[srv.bid_winner].nick + " pominal handel. Wybor limitu i startera.");
 				server_reset_turn_timer();
 				server_broadcast_state();
 			} else if (_k <= _max_k && server_has_unique_uids_in_hand(_seat, _uids)) {
@@ -714,11 +829,31 @@ function server_handle_action(_seat, _act) {
 				srv.trade_count = _k;
 				srv.trade_stage = 1;
 				srv.active_seat = _partner;
-				srv.log_msg = srv.seats[srv.bid_winner].nick + " wyslal " + string(_k) + " kart(y) partnerowi " + srv.seats[_partner].nick + " (handel pol-jawny K-za-K).";
+				server_push_log(srv.seats[srv.bid_winner].nick + " wyslal " + string(_k) + " kart(y) partnerowi " + srv.seats[_partner].nick + " (decyzja w ciemno).");
 				server_reset_turn_timer();
 				server_broadcast_state();
 			}
-		} else if (srv.trade_stage == 1 && _seat == _partner && _kind == "TRADE_ACCEPT") {
+		} else if (srv.trade_stage == 1 && _seat == _partner) {
+			if (_kind == "TRADE_REJECT") {
+				for (var _ri = 0; _ri < array_length(srv.trade_offer_cards); _ri++) {
+					array_push(srv.seats[srv.bid_winner].hand, srv.trade_offer_cards[_ri]);
+				}
+				srv.trade_offer_cards = [];
+				srv.trade_count = 0;
+				srv.trade_stage = 0;
+				srv.phase = PHASE_SET_LIMIT;
+				srv.active_seat = srv.bid_winner;
+				server_push_log(srv.seats[_partner].nick + " odrzucil wymiane w ciemno! Karty wrocily do kapitana.");
+				server_reset_turn_timer();
+				server_broadcast_state();
+			} else if (_kind == "TRADE_ACCEPT_OPEN") {
+				srv.trade_stage = 2;
+				srv.active_seat = _partner;
+				server_push_log(srv.seats[_partner].nick + " akceptuje wymiane (" + string(srv.trade_count) + " za " + string(srv.trade_count) + ") - karty odkryte!");
+				server_reset_turn_timer();
+				server_broadcast_state();
+			}
+		} else if (srv.trade_stage == 2 && _seat == _partner && _kind == "TRADE_ACCEPT") {
 			if (!variable_struct_exists(_act, "card_uids") || !is_array(_act.card_uids)) return;
 			var _puids = _act.card_uids;
 			if (array_length(_puids) == srv.trade_count && array_length(srv.trade_offer_cards) == srv.trade_count && server_has_unique_uids_in_hand(_partner, _puids)) {
@@ -731,9 +866,10 @@ function server_handle_action(_seat, _act) {
 				srv.trade_known_for_winner = net_deep_clone(_from_winner);
 				srv.trade_known_for_partner = net_deep_clone(_from_partner);
 				srv.trade_offer_cards = [];
+				srv.trade_stage = 0;
 				srv.phase = PHASE_SET_LIMIT;
 				srv.active_seat = srv.bid_winner;
-				srv.log_msg = "Wymiana pol-jawna (" + string(srv.trade_count) + " za " + string(srv.trade_count) + ") zakonczona! " + srv.seats[srv.bid_winner].nick + " konczy ustawienia rundy.";
+				server_push_log("Wymiana pol-jawna (" + string(srv.trade_count) + " za " + string(srv.trade_count) + ") zakonczona! " + srv.seats[srv.bid_winner].nick + " konczy ustawienia rundy.");
 				server_reset_turn_timer();
 				server_broadcast_state();
 			}
@@ -783,13 +919,12 @@ function server_handle_action(_seat, _act) {
 			}
 		} else if (_kind == "TOPDECK") {
 			if (array_length(srv.seats[_seat].hand) == 0) {
-				if (array_length(srv.draw_pile) > 0) {
-					var _top_c = srv.draw_pile[0];
-					array_delete(srv.draw_pile, 0, 1);
+				var _top_c = server_draw_one_card();
+				if (_top_c != undefined) {
 					server_play_card_internal(_seat, _top_c, true);
 					server_broadcast_state();
 				} else {
-					server_finish_round(0, false, seat_get_team(_seat), _seat, "PUSTA TALIA!");
+					server_finish_round(0, false, seat_get_team(_seat), _seat, "PUSTA TALIA!", true);
 					server_broadcast_state();
 				}
 			}
@@ -859,12 +994,27 @@ function server_tick_timer() {
 	if (!is_host || srv.match_paused || srv.turn_timer_sec <= 0) return;
 	if (srv.phase != PHASE_BIDDING && srv.phase != PHASE_SEMI_TRADE && srv.phase != PHASE_SET_LIMIT && srv.phase != PHASE_PLAY) return;
 
-	if (srv.timer_frames > 0) {
-		srv.timer_frames--;
-		if ((srv.timer_frames mod 60) == 0 && srv.timer_frames > 0) {
-			server_broadcast_state();
+	var _dt = min(delta_time / 1000000, 0.1);
+	if (srv.timer_sec_rem > 0) {
+		srv.timer_sec_rem = max(0, srv.timer_sec_rem - _dt);
+		if (srv.timer_sec_rem > 0) {
+			var _sec = ceil(srv.timer_sec_rem);
+			if (_sec != srv.timer_last_sent_sec) {
+				srv.timer_last_sent_sec = _sec;
+				if (dev_mode || (srv.host_seat >= 0 && srv.seats[srv.host_seat].connected)) {
+					client_apply_timer(_sec);
+				}
+				if (!dev_mode) {
+					for (var _s = 0; _s < 4; _s++) {
+						var _st = srv.seats[_s];
+						if (!_st.is_host_seat && !_st.is_bot && _st.connected && _st.sock_id >= 0) {
+							net_send_packet(_st.sock_id, { pkt_type: PKT_TIMER, timer_sec_left: _sec });
+						}
+					}
+				}
+			}
+			return;
 		}
-		return;
 	}
 
 	switch (srv.phase) {
@@ -874,7 +1024,10 @@ function server_tick_timer() {
 		case PHASE_SEMI_TRADE:
 			if (srv.trade_stage == 0) {
 				server_handle_action(srv.bid_winner, { kind: "TRADE_OFFER", card_uids: [] });
-			} else {
+			} else if (srv.trade_stage == 1) {
+				var _partner_r = (srv.bid_winner + 2) mod 4;
+				server_handle_action(_partner_r, { kind: "TRADE_REJECT" });
+			} else if (srv.trade_stage == 2) {
 				var _partner = (srv.bid_winner + 2) mod 4;
 				var _phand = srv.seats[_partner].hand;
 				var _need = min(srv.trade_count, array_length(_phand));
@@ -955,7 +1108,7 @@ function server_build_view_for_seat(_viewer_seat) {
 
 	var _partner = (srv.bid_winner >= 0) ? ((srv.bid_winner + 2) mod 4) : -1;
 	var _incoming_cards = [];
-	if (srv.phase == PHASE_SEMI_TRADE && srv.trade_stage == 1 && _viewer_seat == _partner && array_length(srv.trade_offer_cards) > 0) {
+	if (srv.phase == PHASE_SEMI_TRADE && srv.trade_stage == 2 && _viewer_seat == _partner && array_length(srv.trade_offer_cards) > 0) {
 		_incoming_cards = net_deep_clone(srv.trade_offer_cards);
 	}
 	var _known_partner_cards = [];
@@ -976,7 +1129,7 @@ function server_build_view_for_seat(_viewer_seat) {
 		start_hp: srv.start_hp,
 		hp_stake: srv.hp_stake,
 		turn_timer_sec: srv.turn_timer_sec,
-		timer_sec_left: ceil(srv.timer_frames / 60),
+		timer_sec_left: ceil(max(0, srv.timer_sec_rem)),
 		match_paused: srv.match_paused,
 		pause_reason: srv.pause_reason,
 		round_number: srv.round_number,
@@ -988,6 +1141,10 @@ function server_build_view_for_seat(_viewer_seat) {
 		players: _players_view,
 		my_hand: net_deep_clone(srv.seats[_viewer_seat].hand),
 		draw_pile_count: array_length(srv.draw_pile),
+		discard_pile_count: array_length(srv.discard_pile),
+		deck_reshuffle_count: srv.deck_reshuffle_count,
+		discard_pile_cards: (srv.mode_id == MODE_COUNTING) ? net_deep_clone(srv.discard_pile) : [],
+		round_dealt_pool_anon: (srv.mode_id == MODE_BLUFF) ? net_deep_clone(srv.round_dealt_pool_anon) : [],
 		table_plays: _table_view,
 		bank_visible: _bank_visible,
 		bank_value: _bank_visible ? _eval.bank : 0,
@@ -1326,6 +1483,7 @@ function server_bot_tactical_choose_play(_seat) {
 function server_tick_bots() {
 	if (!is_host || srv.match_paused) return;
 
+	var _dt = min(delta_time / 1000000, 0.1);
 	var _bot_seat = -1;
 	switch (srv.phase) {
 		case PHASE_BIDDING:
@@ -1334,7 +1492,7 @@ function server_tick_bots() {
 		case PHASE_SEMI_TRADE:
 			if (srv.trade_stage == 0 && srv.bid_winner >= 0 && srv.seats[srv.bid_winner].is_bot) {
 				_bot_seat = srv.bid_winner;
-			} else if (srv.trade_stage == 1 && srv.bid_winner >= 0) {
+			} else if ((srv.trade_stage == 1 || srv.trade_stage == 2) && srv.bid_winner >= 0) {
 				var _partner = (srv.bid_winner + 2) mod 4;
 				if (srv.seats[_partner].is_bot) _bot_seat = _partner;
 			}
@@ -1348,15 +1506,15 @@ function server_tick_bots() {
 	}
 
 	if (_bot_seat < 0) {
-		srv.bot_delay_frames = 30;
+		srv.bot_delay_sec = 0.5;
 		return;
 	}
-	if (srv.bot_delay_frames > 0) {
-		srv.bot_delay_frames--;
-		return;
+	if (srv.bot_delay_sec > 0) {
+		srv.bot_delay_sec = max(0, srv.bot_delay_sec - _dt);
+		if (srv.bot_delay_sec > 0) return;
 	}
 
-	srv.bot_delay_frames = 30;
+	srv.bot_delay_sec = 0.5;
 	var _is_tac = (srv.seats[_bot_seat].bot_style == "tactical");
 	switch (srv.phase) {
 		case PHASE_BIDDING:
@@ -1365,22 +1523,31 @@ function server_tick_bots() {
 		case PHASE_SEMI_TRADE:
 			if (srv.trade_stage == 0) {
 				server_handle_action(_bot_seat, _is_tac ? server_bot_tactical_trade_offer(_bot_seat) : { kind: "TRADE_OFFER", card_uids: [] });
-			} else if (_is_tac) {
-				server_handle_action(_bot_seat, server_bot_tactical_trade_accept(_bot_seat));
-			} else {
-				var _ph = srv.seats[_bot_seat].hand;
-				var _need = min(srv.trade_count, array_length(_ph));
-				if (_need > 0) {
-					var _scored = [];
-					for (var _i = 0; _i < array_length(_ph); _i++) {
-						array_push(_scored, { uid: _ph[_i].uid, r: server_bot_card_risk(_ph[_i], srv.mod_id) });
+			} else if (srv.trade_stage == 1) {
+				if (_is_tac) {
+					var _hs = tactical_eval_hand_strength(srv.seats[_bot_seat].hand, srv.mod_id);
+					server_handle_action(_bot_seat, (_hs.rating >= 75 || srv.trade_count >= 3) ? { kind: "TRADE_REJECT" } : { kind: "TRADE_ACCEPT_OPEN" });
+				} else {
+					server_handle_action(_bot_seat, (srv.trade_count <= 2) ? { kind: "TRADE_ACCEPT_OPEN" } : { kind: "TRADE_REJECT" });
+				}
+			} else if (srv.trade_stage == 2) {
+				if (_is_tac) {
+					server_handle_action(_bot_seat, server_bot_tactical_trade_accept(_bot_seat));
+				} else {
+					var _ph = srv.seats[_bot_seat].hand;
+					var _need = min(srv.trade_count, array_length(_ph));
+					if (_need > 0) {
+						var _scored = [];
+						for (var _i = 0; _i < array_length(_ph); _i++) {
+							array_push(_scored, { uid: _ph[_i].uid, r: server_bot_card_risk(_ph[_i], srv.mod_id) });
+						}
+						array_sort(_scored, function(_a, _b) { return _b.r - _a.r; });
+						var _ret_uids = [];
+						for (var _ri = 0; _ri < _need; _ri++) {
+							array_push(_ret_uids, _scored[_ri].uid);
+						}
+						server_handle_action(_bot_seat, { kind: "TRADE_ACCEPT", card_uids: _ret_uids });
 					}
-					array_sort(_scored, function(_a, _b) { return _b.r - _a.r; });
-					var _ret_uids = [];
-					for (var _ri = 0; _ri < _need; _ri++) {
-						array_push(_ret_uids, _scored[_ri].uid);
-					}
-					server_handle_action(_bot_seat, { kind: "TRADE_ACCEPT", card_uids: _ret_uids });
 				}
 			}
 			break;

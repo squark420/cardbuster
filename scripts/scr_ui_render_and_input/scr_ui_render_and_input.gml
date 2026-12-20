@@ -95,6 +95,35 @@ function ui_draw_button(_x, _y, _w, _h, _label, _enabled, _bg_col, _border_col) 
 	return _clicked;
 }
 
+function ui_draw_button_fit(_x, _y, _w, _h, _label, _enabled, _bg_col, _border_col, _font = ui_font_sm) {
+	var _mx = device_mouse_x_to_gui(0);
+	var _my = device_mouse_y_to_gui(0);
+	var _hov = !ui_input_blocked && _enabled && ui_point_in_rect(_mx, _my, _x, _y, _x + _w, _y + _h);
+	var _clicked = _hov && mouse_check_button_pressed(mb_left);
+
+	var _fill = _enabled ? (_hov ? merge_color(_bg_col, c_white, 0.16) : _bg_col) : make_color_rgb(35, 38, 44);
+	var _brd  = _enabled ? (_hov ? c_white : _border_col) : make_color_rgb(70, 74, 84);
+	var _txt  = _enabled ? c_white : make_color_rgb(130, 135, 145);
+
+	draw_set_color(_fill);
+	draw_rectangle(_x, _y, _x + _w, _y + _h, false);
+	draw_set_color(_brd);
+	draw_rectangle(_x, _y, _x + _w, _y + _h, true);
+
+	draw_set_font(_font);
+	draw_set_halign(fa_center);
+	draw_set_valign(fa_middle);
+	draw_set_color(_txt);
+	var _sc = min(1.0, max(0.1, (_w - 10) / max(1, string_width(_label))));
+	draw_text_transformed(_x + _w * 0.5, _y + _h * 0.5, _label, _sc, _sc, 0);
+
+	if (_clicked) {
+		sfx_click_ui();
+	}
+
+	return _clicked;
+}
+
 function ui_draw_text_input(_field_id, _x, _y, _w, _h, _value, _label) {
 	var _mx = device_mouse_x_to_gui(0);
 	var _my = device_mouse_y_to_gui(0);
@@ -530,7 +559,7 @@ function ui_draw_lobby(_st) {
 	draw_set_halign(fa_left);
 	draw_set_valign(fa_top);
 	draw_set_color(c_ltgray);
-	draw_text_ext(_rx + 32, _ry + 102, mode_get_desc(_st.mode_id), 16, _rw - 64);
+	draw_text_ext(_rx + 32, _ry + 100, mode_get_desc(_st.mode_id), 15, _rw - 56);
 
 	draw_set_font(ui_font_md);
 	draw_set_color(c_white);
@@ -611,8 +640,10 @@ function ui_get_next_turn_seat(_st) {
 		}
 		return -1;
 	}
-	if (_st.phase == PHASE_SEMI_TRADE && _st.trade_stage == 0 && _st.bid_winner >= 0) {
-		return (_st.bid_winner + 2) mod 4;
+	if (_st.phase == PHASE_SEMI_TRADE && _st.bid_winner >= 0) {
+		if (_st.trade_stage == 0) return (_st.bid_winner + 2) mod 4;
+		if (_st.trade_stage == 2) return _st.bid_winner;
+		return -1;
 	}
 	return -1;
 }
@@ -745,6 +776,11 @@ function ui_draw_top_hud(_st) {
 		if (ui_draw_button(912, 14, 114, 34, "TALIA [Tab]", true, _dt_col, make_color_rgb(100, 195, 245))) {
 			ui_deck_tracker_open = !ui_deck_tracker_open;
 		}
+	} else if (_st.mode_id == MODE_BLUFF && _st.phase >= PHASE_BIDDING && _st.phase <= PHASE_PLAY) {
+		var _bp_col = ui_deck_tracker_open ? make_color_rgb(95, 72, 26) : make_color_rgb(28, 36, 48);
+		if (ui_draw_button_fit(848, 14, 180, 34, "Karty w rundzie [Tab]", true, _bp_col, make_color_rgb(245, 200, 95), ui_font_sm)) {
+			ui_deck_tracker_open = !ui_deck_tracker_open;
+		}
 	}
 
 	// Center round + modifier badge
@@ -778,7 +814,10 @@ function ui_draw_top_hud(_st) {
 }
 
 function ui_draw_table_arena(_st) {
-	var _ax = 250, _ay = 158, _aw = 780, _ah = 264;
+	var _ar = ui_get_table_arena_rect();
+	var _ax = _ar.x, _ay = _ar.y, _aw = _ar.w, _ah = _ar.h;
+	var _tc = ui_get_table_center();
+	var _dpos = ui_get_deck_icon_pos();
 	var _mod_acc = modifier_get_accent_color(_st.mod_id);
 	var _mx = device_mouse_x_to_gui(0);
 	var _my = device_mouse_y_to_gui(0);
@@ -826,16 +865,22 @@ function ui_draw_table_arena(_st) {
 	draw_set_halign(fa_center);
 	var _lim_col = (_st.bank_visible && _eff_lim != _st.round_limit) ? merge_color(make_color_rgb(245, 110, 175), c_white, clamp_pop_alpha) : make_color_rgb(245, 205, 85);
 	draw_set_color(_lim_col);
-	draw_text(_ax + _aw * 0.5, _ay + 10, "LIMIT: " + _lim_str);
+	draw_text(_tc.cx, _ay + 10, "LIMIT: " + _lim_str);
 
+	var _draw_cnt = variable_struct_exists(_st, "draw_pile_count") ? _st.draw_pile_count : 0;
+	var _disc_cnt = variable_struct_exists(_st, "discard_pile_count") ? _st.discard_pile_count : 0;
+	var _deck_lbl = "Talia: " + string(_draw_cnt) + " | Odrzucone: " + string(_disc_cnt);
 	draw_set_halign(fa_right);
-	draw_set_font(ui_font_md);
+	draw_set_font(ui_font_sm);
 	draw_set_color(c_ltgray);
-	draw_text(_ax + _aw - 52, _ay + 13, "Talia: " + string(_st.draw_pile_count));
+	var _deck_txt_x = _dpos.cx - 22;
+	var _deck_max_w = max(120, _deck_txt_x - (_tc.cx + 110));
+	var _deck_sc = min(1.0, _deck_max_w / max(1, string_width(_deck_lbl)));
+	draw_text_transformed(_deck_txt_x, _ay + 15, _deck_lbl, _deck_sc, _deck_sc, 0);
 
-	// Visual deck icon for Topdeck flight origin (1004, 184)
-	if (_st.draw_pile_count > 0) {
-		draw_card_back_ex(1004, 184, 28, 40, "", 1, 1, 0, 0.90);
+	// Visual deck icon for Topdeck flight origin
+	if (_draw_cnt > 0) {
+		draw_card_back_ex(_dpos.cx, _dpos.cy, 28, 40, "", 1, 1, 0, 0.90);
 	}
 
 	// Row 2: Compact status pills (left/right) & tactical summary (center), y = _ay+36.._ay+56
@@ -1041,7 +1086,8 @@ function ui_draw_table_arena(_st) {
 }
 
 function ui_draw_action_bar(_st) {
-	var _bx = 250, _by = 434, _bw = 780, _bh = 74;
+	var _ar_ab = ui_get_table_arena_rect();
+	var _bx = _ar_ab.x, _by = _ar_ab.y + _ar_ab.h + 12, _bw = _ar_ab.w, _bh = 74;
 	draw_set_color(make_color_rgb(24, 28, 38));
 	draw_rectangle(_bx, _by, _bx + _bw, _by + _bh, false);
 	draw_set_color(make_color_rgb(75, 92, 120));
@@ -1104,6 +1150,38 @@ function ui_draw_action_bar(_st) {
 			} else {
 				draw_set_color(c_ltgray);
 				draw_text(_bx + 16, _by + 37, _st.players[_st.bid_winner].nick + " decyduje o handlu pol-jawnym K-za-K...");
+			}
+		} else if (_st.trade_stage == 1) {
+			if (_me == _partner) {
+				var _tcnt = max(1, _st.trade_count);
+				var _hdr_b = "Partner oferuje wymiane " + string(_tcnt) + " za " + string(_tcnt) + " (w ciemno):";
+				draw_set_font(ui_font_sm);
+				draw_set_halign(fa_left);
+				draw_set_valign(fa_top);
+				draw_set_color(make_color_rgb(245, 215, 80));
+				var _hdr_sc = min(1.0, 362 / max(1, string_width(_hdr_b)));
+				draw_text_transformed(_bx + 12, _by + 8, _hdr_b, _hdr_sc, _hdr_sc, 0);
+
+				var _bw_c = 32, _bh_c = 42;
+				var _step_b = (_tcnt <= 1) ? 0 : min(38, floor((352 - _bw_c) / (_tcnt - 1)));
+				for (var _bi = 0; _bi < _tcnt; _bi++) {
+					var _bcx = _bx + 14 + _bw_c * 0.5 + _bi * _step_b;
+					var _bcy = _by + 48;
+					draw_card_back_ex(_bcx, _bcy, _bw_c, _bh_c, "?", 1, 1, 0, 1);
+				}
+
+				var _acc_lbl = "AKCEPTUJ WYMIANE (" + string(_tcnt) + " za " + string(_tcnt) + ")";
+				if (ui_draw_button_fit(_bx + 384, _by + 14, 216, 46, _acc_lbl, true, make_color_rgb(45, 115, 85), make_color_rgb(105, 235, 160), ui_font_sm)) {
+					net_client_send_action({ kind: "TRADE_ACCEPT_OPEN" });
+				}
+				if (ui_draw_button_fit(_bx + 608, _by + 14, 160, 46, "ODRZUC WYMIANE", true, make_color_rgb(130, 45, 48), make_color_rgb(240, 100, 105), ui_font_sm)) {
+					net_client_send_action({ kind: "TRADE_REJECT" });
+				}
+			} else {
+				var _wtxt1 = "Partner " + _st.players[_partner].nick + " decyduje w ciemno (" + string(_st.trade_count) + " za " + string(_st.trade_count) + ")...";
+				draw_set_color(c_ltgray);
+				var _wsc1 = min(1.0, (_bw - 32) / max(1, string_width(_wtxt1)));
+				draw_text_transformed(_bx + 16, _by + 37, _wtxt1, _wsc1, _wsc1, 0);
 			}
 		} else {
 			if (_me == _partner) {
@@ -1231,6 +1309,7 @@ function ui_draw_hand(_st) {
 		draw_set_alpha(1.0);
 	}
 
+	var _hc = ui_get_hand_center();
 	var _hand = _st.my_hand;
 	var _n = array_length(_hand);
 	if (_n == 0) {
@@ -1238,21 +1317,21 @@ function ui_draw_hand(_st) {
 		draw_set_halign(fa_center);
 		draw_set_valign(fa_middle);
 		draw_set_color(make_color_rgb(120, 130, 145));
-		draw_text(640, 620, "(Brak kart na rece -- w swojej turze zagrywasz Topdeck w ciemno)");
+		draw_text(_hc.px, _hc.py + 10, "(Brak kart na rece -- w swojej turze zagrywasz Topdeck w ciemno)");
 		return;
 	}
 
 	var _cw = 96, _ch = 136;
 	var _gap = 14;
 	var _total_w = _n * _cw + (_n - 1) * _gap;
-	var _start_x = 640 - _total_w * 0.5;
+	var _start_x = _hc.px - _total_w * 0.5;
 	var _base_y = 550;
 
 	var _mx = device_mouse_x_to_gui(0);
 	var _my = device_mouse_y_to_gui(0);
 	var _click = mouse_check_button_pressed(mb_left);
 
-	var _can_select_trade = (_st.phase == PHASE_SEMI_TRADE && ((_st.trade_stage == 0 && _me == _st.bid_winner) || (_st.trade_stage == 1 && _me == (_st.bid_winner + 2) mod 4)));
+	var _can_select_trade = (_st.phase == PHASE_SEMI_TRADE && ((_st.trade_stage == 0 && _me == _st.bid_winner) || (_st.trade_stage == 2 && _me == (_st.bid_winner + 2) mod 4)));
 	var _can_play = (_st.phase == PHASE_PLAY && _st.active_seat == _me && !_st.match_paused);
 	var _hovered_card_obj = undefined;
 
@@ -1356,7 +1435,9 @@ function ui_draw_reveal_or_gameover(_st) {
 	draw_rectangle(0, 0, 1280, 720, false);
 	draw_set_alpha(1.0);
 
-	var _mx = 130, _my = 76, _mw = 1020, _mh = 568;
+	var _mr = ui_get_reveal_modal_rect();
+	var _mx = _mr.x, _my = _mr.y, _mw = _mr.w, _mh = _mr.h;
+	var _mcx = _mx + _mw * 0.5;
 	draw_set_color(make_color_rgb(20, 24, 33));
 	draw_rectangle(_mx, _my, _mx + _mw, _my + _mh, false);
 	draw_set_color(make_color_rgb(235, 195, 75));
@@ -1367,10 +1448,10 @@ function ui_draw_reveal_or_gameover(_st) {
 	draw_set_valign(fa_top);
 	if (_st.phase == PHASE_GAME_OVER && reveal_finale_done) {
 		draw_set_color(make_color_rgb(100, 245, 155));
-		draw_text(640, _my + 18, "KONIEC MECZU -- WYGRYWA " + string_upper(team_get_name(_st.winner_team)) + "!");
+		draw_text(_mcx, _my + 18, "KONIEC MECZU -- WYGRYWA " + string_upper(team_get_name(_st.winner_team)) + "!");
 	} else {
 		draw_set_color(make_color_rgb(245, 110, 95));
-		draw_text(640, _my + 18, _rev.reason);
+		draw_text(_mcx, _my + 18, _rev.reason);
 	}
 
 	// Dynamic bank counter with pop-in during sequential Reveal (Trigger 4.3)
@@ -1379,18 +1460,18 @@ function ui_draw_reveal_or_gameover(_st) {
 	var _lim_disp = (_rev_eff_lim != _rev.round_limit) ? (string(_rev_eff_lim) + " (baza " + string(_rev.round_limit) + ")") : string(_rev.round_limit);
 	draw_set_font(ui_font_lg);
 	draw_set_color(c_white);
-	draw_text_transformed(640, _my + 68, "Bank: " + string(_shown_bank) + "   |   Limit rundy: " + _lim_disp + "   |   Winny: " + _rev.culprit_nick, reveal_bank_pop, reveal_bank_pop, 0);
+	draw_text_transformed(_mcx, _my + 68, "Bank: " + string(_shown_bank) + "   |   Limit rundy: " + _lim_disp + "   |   Winny: " + _rev.culprit_nick, reveal_bank_pop, reveal_bank_pop, 0);
 
 	if (reveal_finale_done) {
 		draw_set_font(ui_font_md);
 		draw_set_color(make_color_rgb(245, 195, 95));
 		var _stk_p = variable_struct_exists(_rev, "stake_pen") ? _rev.stake_pen : 0;
 		var _dmg_line = team_get_name(_rev.losing_team) + " traci -" + string(_rev.total_dmg) + " HP  (Baza: " + string(_rev.base_dmg) + " + Modyfikator: " + string(_rev.mod_pen) + ((_stk_p > 0) ? (" + Stawka: " + string(_stk_p)) : "") + ")";
-		draw_text(640, _my + 104, _dmg_line);
+		draw_text(_mcx, _my + 104, _dmg_line);
 	} else {
 		draw_set_font(ui_font_md);
 		draw_set_color(c_ltgray);
-		draw_text(640, _my + 104, "Odkrywanie stosu...");
+		draw_text(_mcx, _my + 104, "Odkrywanie stosu...");
 	}
 
 	// Reveal all played cards in stack order (supports up to 36 cards; auto-scales rows/cols)
@@ -1498,7 +1579,7 @@ function ui_draw_reveal_or_gameover(_st) {
 				draw_set_color(make_color_rgb(220, 235, 250));
 				var _ms_max_w = _mw - 64;
 				var _ms_sc = min(1.0, _ms_max_w / max(1, string_width(_stat_line)));
-				draw_text_transformed(640, _my + _mh - 91, _stat_line, _ms_sc, _ms_sc, 0);
+				draw_text_transformed(_mcx, _my + _mh - 91, _stat_line, _ms_sc, _ms_sc, 0);
 			}
 
 			var _rm_ready_cnt = 0;
@@ -1557,7 +1638,7 @@ function ui_draw_pause_overlay(_st) {
 function ui_draw_deck_tracker(_st) {
 	if (!ui_deck_tracker_open || _st.mode_id != MODE_COUNTING || ui_tracker_cache == undefined) return;
 	var _tc = ui_tracker_cache;
-	var _tx = 1042, _ty = 296, _tw = 222, _th = 356;
+	var _tx = 1042, _ty = 296, _tw = 222, _th = 382;
 	draw_set_alpha(0.95);
 	draw_set_color(make_color_rgb(16, 20, 28));
 	draw_rectangle(_tx, _ty, _tx + _tw, _ty + _th, false);
@@ -1593,6 +1674,113 @@ function ui_draw_deck_tracker(_st) {
 		draw_set_halign(fa_right);
 		draw_text(_tx + _tw - 10, _ry, string(_srem) + "/" + string(_stot));
 		draw_set_halign(fa_left);
+	}
+
+	var _disc_cnt = variable_struct_exists(_st, "discard_pile_count") ? _st.discard_pile_count : 0;
+	var _reshuf = variable_struct_exists(_st, "deck_reshuffle_count") ? _st.deck_reshuffle_count : 0;
+	draw_set_color(make_color_rgb(55, 75, 102));
+	draw_line(_tx + 10, _ty + 349, _tx + _tw - 10, _ty + 349);
+	draw_set_color(c_ltgray);
+	var _ft_lbl = "Odrzucone: " + string(_disc_cnt) + " | Cykl: #" + string(_reshuf + 1);
+	var _ft_sc = min(1.0, (_tw - 20) / max(1, string_width(_ft_lbl)));
+	draw_text_transformed(_tx + 10, _ty + 356, _ft_lbl, _ft_sc, _ft_sc, 0);
+}
+
+function ui_draw_bluff_round_pool(_st) {
+	if (!ui_deck_tracker_open || _st.mode_id != MODE_BLUFF || _st.phase < PHASE_BIDDING || _st.phase > PHASE_PLAY) return;
+	var _pool = (variable_struct_exists(_st, "round_dealt_pool_anon") && is_array(_st.round_dealt_pool_anon)) ? _st.round_dealt_pool_anon : [];
+	var _plen = array_length(_pool);
+
+	var _norm_cnt = [0, 0, 0, 0, 0];
+	var _spec_groups = [];
+	for (var _i = 0; _i < _plen; _i++) {
+		var _c = _pool[_i];
+		if (_c.card_type == CARD_NORMAL) {
+			_norm_cnt[clamp(_c.weight, 0, 4)]++;
+		} else {
+			var _found = false;
+			for (var _g = 0; _g < array_length(_spec_groups); _g++) {
+				if (_spec_groups[_g].card_type == _c.card_type && _spec_groups[_g].weight == _c.weight) {
+					_spec_groups[_g].cnt++;
+					_found = true;
+					break;
+				}
+			}
+			if (!_found) {
+				array_push(_spec_groups, { card_type: _c.card_type, weight: _c.weight, cnt: 1 });
+			}
+		}
+	}
+	array_sort(_spec_groups, function(_a, _b) {
+		if (_a.card_type != _b.card_type) return _a.card_type - _b.card_type;
+		return _a.weight - _b.weight;
+	});
+
+	var _gcnt = array_length(_spec_groups);
+	var _use_two_col = (_gcnt > 16);
+	var _rows_needed = _use_two_col ? ceil(_gcnt / 2) : max(1, _gcnt);
+	var _tx = 1042, _ty = 296, _tw = 222;
+	var _th = clamp(124 + _rows_needed * 18, 170, 412);
+
+	draw_set_alpha(0.95);
+	draw_set_color(make_color_rgb(16, 20, 28));
+	draw_rectangle(_tx, _ty, _tx + _tw, _ty + _th, false);
+	draw_set_alpha(1.0);
+	draw_set_color(make_color_rgb(245, 195, 85));
+	draw_rectangle(_tx, _ty, _tx + _tw, _ty + _th, true);
+
+	draw_set_font(ui_font_sm);
+	draw_set_halign(fa_left);
+	draw_set_valign(fa_top);
+	draw_set_color(make_color_rgb(245, 210, 95));
+	var _hdr = "KARTY W RUNDZIE (" + string(_plen) + ") [Tab]";
+	var _hsc = min(1.0, (_tw - 20) / max(1, string_width(_hdr)));
+	draw_text_transformed(_tx + 10, _ty + 8, _hdr, _hsc, _hsc, 0);
+
+	draw_set_color(c_ltgray);
+	draw_text_ext(_tx + 10, _ty + 26, "Suma kart rozdanych 4 graczom (bez wlascicieli)", 13, _tw - 20);
+
+	draw_set_color(make_color_rgb(140, 200, 250));
+	draw_text(_tx + 10, _ty + 58, "BAZOWE (0-4):");
+	for (var _v = 0; _v <= 4; _v++) {
+		var _cnt_v = _norm_cnt[_v];
+		draw_set_color(_cnt_v > 0 ? c_white : make_color_rgb(90, 96, 108));
+		draw_text(_tx + 10 + _v * 41, _ty + 75, string(_v) + ":" + string(_cnt_v));
+	}
+
+	draw_set_color(make_color_rgb(205, 165, 255));
+	draw_text(_tx + 10, _ty + 96, "SPECJALNE:");
+	if (_gcnt == 0) {
+		draw_set_color(make_color_rgb(110, 118, 132));
+		draw_text(_tx + 10, _ty + 114, "(Brak kart specjalnych)");
+		return;
+	}
+
+	for (var _gi = 0; _gi < _gcnt; _gi++) {
+		var _sg = _spec_groups[_gi];
+		var _wtxt = (_sg.weight > 0) ? ("+" + string(_sg.weight)) : string(_sg.weight);
+		var _sname = (_sg.card_type == CARD_HEAVY) ? "Ciezka" : card_get_title(_sg.card_type);
+		draw_set_color(card_get_accent_color(_sg.card_type));
+
+		if (_use_two_col) {
+			var _col = _gi mod 2;
+			var _row = _gi div 2;
+			var _cx = _tx + 10 + _col * 102;
+			var _cy = _ty + 114 + _row * 18;
+			var _lbl2 = card_get_short_code(_sg.card_type) + "(" + _wtxt + ") x" + string(_sg.cnt);
+			var _sc2 = min(1.0, 98 / max(1, string_width(_lbl2)));
+			draw_text_transformed(_cx, _cy, _lbl2, _sc2, _sc2, 0);
+		} else {
+			var _ry = _ty + 114 + _gi * 18;
+			var _lbl_l = _sname + " (" + _wtxt + ")";
+			var _lbl_r = "x" + string(_sg.cnt);
+			var _max_lw = _tw - 48;
+			var _scl = min(1.0, _max_lw / max(1, string_width(_lbl_l)));
+			draw_text_transformed(_tx + 10, _ry, _lbl_l, _scl, _scl, 0);
+			draw_set_halign(fa_right);
+			draw_text(_tx + _tw - 10, _ry, _lbl_r);
+			draw_set_halign(fa_left);
+		}
 	}
 }
 
@@ -1661,7 +1849,7 @@ function ui_draw_help_overlay() {
 		["Przymus x2",  "Nastepny gracz gra 2 karty z rzedu (odbijalne drugim)."],
 		["Zacisk -2",   "Obniza efektywny limit rundy o 2 (min. 1). Cofalne Undo."],
 		["Tlumik EMP",  "Gasi efekt specjalny bezposrednio nastepnej karty."],
-		["Lustro",      "Kopiuje delte punktowa poprzedniej karty (0 po Reset)."],
+		["Lustro",      "Kopiuje delte poprzedniej aktywnej karty (pomija wage Undo; 0 na starcie/po Reset)."],
 		["Przepiecie",  "50/50 losuje -2 lub +3 przy zagraniu (Zwarcie: -2 -> +2)."],
 		["NULL (0)",    "Neutralna karta 0 pkt (Zero bazowe daje +2 do limitu)."]
 	];
@@ -1702,12 +1890,14 @@ function ui_draw_help_overlay() {
 	draw_text_ext(_rx, _py + 286,
 		"- 1-6: zagraj karte / wybierz w handlu K-za-K\n" +
 		"- Spacja: Gotowy (Nastepna runda / Rewanz)\n" +
-		"- Tab: Deck Tracker (tylko Gra z liczeniem)\n" +
+		"- Tab: Deck Tracker (Liczenie) / Karty w rundzie (Blef)\n" +
 		"- H: otworz / zamknij te sciage\n" +
 		"- M: wycisz / odcisz wszystko\n" +
 		"- N: nastepny utwor muzyczny (playlista 5)\n" +
 		"- F11 / Alt+Enter: Borderless Fullscreen\n" +
-		"- ESC: menu pauzy i suwaki glosnosci",
+		"- ESC: menu pauzy i suwaki glosnosci\n" +
+		"- Talia 77 trwa miedzy rundami (auto-przetasowanie)\n" +
+		"- Liczenie: wymiana 3-etapowa (mozna odrzucic w ciemno)",
 		24, _rw);
 
 	if (ui_draw_button(640 - 150, _py + _ph - 62, 300, 44, "ZAMKNIJ [H / ESC]", true, make_color_rgb(42, 92, 130), make_color_rgb(110, 200, 250))) {
@@ -1728,16 +1918,21 @@ function ui_draw_table(_st) {
 	var _s_right  = (_s_bottom + 3) mod 4;
 
 	var _next_s = ui_get_next_turn_seat(_st);
-	ui_draw_seat_panel(_st, _s_top,    515, 72,  250, 74, "PARTNER", _s_top == _next_s);
-	ui_draw_seat_panel(_st, _s_left,   20,  210, 210, 78, "WROG L",  _s_left == _next_s);
-	ui_draw_seat_panel(_st, _s_right,  1050, 210, 210, 78, "WROG P", _s_right == _next_s);
-	ui_draw_seat_panel(_st, _s_bottom, 20,  570, 210, 78, "TY",      _s_bottom == _next_s);
+	var _sr_top    = ui_get_seat_panel_rect(2);
+	var _sr_left   = ui_get_seat_panel_rect(1);
+	var _sr_right  = ui_get_seat_panel_rect(3);
+	var _sr_bottom = ui_get_seat_panel_rect(0);
+	ui_draw_seat_panel(_st, _s_top,    _sr_top.x,    _sr_top.y,    _sr_top.w,    _sr_top.h,    "PARTNER", _s_top == _next_s);
+	ui_draw_seat_panel(_st, _s_left,   _sr_left.x,   _sr_left.y,   _sr_left.w,   _sr_left.h,   "WROG L",  _s_left == _next_s);
+	ui_draw_seat_panel(_st, _s_right,  _sr_right.x,  _sr_right.y,  _sr_right.w,  _sr_right.h,  "WROG P",  _s_right == _next_s);
+	ui_draw_seat_panel(_st, _s_bottom, _sr_bottom.x, _sr_bottom.y, _sr_bottom.w, _sr_bottom.h, "TY",      _s_bottom == _next_s);
 
 	ui_draw_action_history(_st);
 	ui_draw_table_arena(_st);
 	ui_draw_action_bar(_st);
 	ui_draw_hand(_st);
 	ui_draw_deck_tracker(_st);
+	ui_draw_bluff_round_pool(_st);
 
 	if (_st.phase == PHASE_REVEAL || _st.phase == PHASE_GAME_OVER) {
 		ui_draw_reveal_or_gameover(_st);

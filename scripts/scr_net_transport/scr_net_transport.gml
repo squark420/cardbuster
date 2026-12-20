@@ -26,6 +26,7 @@ function net_init() {
 	is_connected = false;
 	dev_mode = false;
 	local_prev_seat = -1;
+	local_prev_trade_stage = -1;
 	net_server_sock = -1;
 	net_client_sock = -1;
 	net_pending_sockets = [];
@@ -66,6 +67,7 @@ function net_close_all() {
 	is_connected = false;
 	dev_mode = false;
 	local_prev_seat = -1;
+	local_prev_trade_stage = -1;
 	my_seat = -1;
 	client_state = undefined;
 	esc_menu_open = false;
@@ -205,6 +207,7 @@ function net_handle_async_event() {
 				status_banner = "Polaczono, wysylanie nicku...";
 				net_send_packet(net_client_sock, {
 					pkt_type: PKT_HELLO,
+					protocol_version: PROTOCOL_VERSION,
 					nick: local_nick
 				});
 			} else {
@@ -250,7 +253,18 @@ function client_handle_network_packet(_pkt) {
 		case PKT_STATE:
 			client_apply_state(_pkt.state);
 			break;
+		case PKT_TIMER:
+			if (variable_struct_exists(_pkt, "timer_sec_left")) {
+				client_apply_timer(_pkt.timer_sec_left);
+			}
+			break;
 	}
+}
+
+function client_apply_timer(_sec) {
+	if (client_state == undefined) return;
+	client_state.timer_sec_left = _sec;
+	anim_on_timer_tick(_sec);
 }
 
 function client_apply_state(_state) {
@@ -261,6 +275,8 @@ function client_apply_state(_state) {
 	}
 	var _phase_changed = variable_struct_exists(_state, "phase") && (_state.phase != local_prev_phase);
 	var _seat_changed = variable_struct_exists(_state, "your_seat") && (_state.your_seat != local_prev_seat);
+	var _prev_trade_stage = variable_instance_exists(id, "local_prev_trade_stage") ? local_prev_trade_stage : -1;
+	var _trade_stage_changed = variable_struct_exists(_state, "trade_stage") && (_state.trade_stage != _prev_trade_stage);
 	var _mid = variable_struct_exists(_state, "mod_id") ? _state.mod_id : MOD_HOT_START;
 	var _min_lim = modifier_get_min_limit(_mid);
 	var _max_lim = modifier_get_max_limit(_mid);
@@ -275,6 +291,10 @@ function client_apply_state(_state) {
 		if (variable_struct_exists(_state, "your_seat")) local_prev_seat = _state.your_seat;
 	} else if (variable_struct_exists(_state, "phase") && _state.phase == PHASE_BIDDING) {
 		ui_bid_input = clamp(ui_bid_input, min(STAKE_MAX, _state.current_bid + 1), STAKE_MAX);
+	}
+	if (_trade_stage_changed) {
+		ui_selected_uids = [];
+		local_prev_trade_stage = _state.trade_stage;
 	}
 
 	// Recompute tactical HUD caches ONCE per state update (never in Step/Draw)

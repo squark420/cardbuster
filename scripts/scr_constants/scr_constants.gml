@@ -60,6 +60,8 @@
 #macro PKT_REJECT "REJECT"
 #macro PKT_STATE "STATE"
 #macro PKT_ACTION "ACTION"
+#macro PKT_TIMER "TIMER"
+#macro PROTOCOL_VERSION 3
 
 function mode_get_name(_mode_id) {
 	switch (_mode_id) {
@@ -71,8 +73,8 @@ function mode_get_name(_mode_id) {
 
 function mode_get_desc(_mode_id) {
 	switch (_mode_id) {
-		case MODE_COUNTING: return "Karty odkryte, bank widoczny, auto-wybuch > limit. Deck Tracker [Tab] + % na Bust.";
-		case MODE_BLUFF:    return "Karty zakryte (wlasne widoczne), bank ukryty (???), SPRAWDZAM! (bez zliczacza MC).";
+		case MODE_COUNTING: return "Karty odkryte, trwala talia 77 (przetasowanie). Wymiana 3-etapowa (odrzut w ciemno), [Tab] Tracker.";
+		case MODE_BLUFF:    return "Karty zakryte, SPRAWDZAM!, trwala talia 77. Bez wymiany kart; [Tab] anonimowa pula rundy.";
 	}
 	return "";
 }
@@ -186,7 +188,7 @@ function card_get_tooltip(_card, _mod_id, _rolled_weight = undefined) {
 		case CARD_EMP:
 			return "Tlumik / EMP (waga: " + _wtxt + "): gasi efekt specjalny bezposrednio nastepnej karty.";
 		case CARD_MIRROR:
-			return "Lustro (waga: " + _wtxt + "): kopiuje delte punktowa poprzedniej karty (0 na starcie lub po Reset).";
+			return "Lustro (waga: " + _wtxt + "): kopiuje delte punktowa ostatniej aktywnej karty (pomija wage Cofniecia/Undo; 0 na starcie lub po Reset).";
 		case CARD_SURGE:
 			if (_rolled_weight != undefined) {
 				return "Przepiecie (wynik rzutu: " + _wtxt + "): wylosowano przy zagraniu (deterministyczne dla Undo/Reveal).";

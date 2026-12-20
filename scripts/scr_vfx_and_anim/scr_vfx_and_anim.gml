@@ -1,4 +1,45 @@
-/// @description Procedural animations, manual GUI particle systems, screenshake, and all 18 VFX triggers
+/// @description Centralized UI layout helpers, procedural animations, manual GUI particle systems, screenshake, and VFX triggers
+
+function ui_get_table_arena_rect() {
+	return { x: 250, y: 158, w: 780, h: 264 };
+}
+
+function ui_get_table_center() {
+	var _a = ui_get_table_arena_rect();
+	return { cx: _a.x + _a.w * 0.5, cy: _a.y + _a.h * 0.5 };
+}
+
+function ui_get_deck_icon_pos() {
+	var _a = ui_get_table_arena_rect();
+	return { cx: _a.x + _a.w - 26, cy: _a.y + 26 };
+}
+
+function ui_get_limit_popup_pos() {
+	var _a = ui_get_table_arena_rect();
+	return { cx: _a.x + _a.w * 0.5, cy: _a.y + 28 };
+}
+
+function ui_get_seat_panel_rect(_rel) {
+	switch (_rel) {
+		case 0: return { x: 20,   y: 570, w: 210, h: 78 };
+		case 1: return { x: 20,   y: 210, w: 210, h: 78 };
+		case 2: return { x: 515,  y: 72,  w: 250, h: 74 };
+		case 3: return { x: 1050, y: 210, w: 210, h: 78 };
+	}
+	return undefined;
+}
+
+function ui_get_hand_center() {
+	return { px: 640, py: 610 };
+}
+
+function ui_get_reveal_modal_rect() {
+	return { x: 130, y: 76, w: 1020, h: 568 };
+}
+
+function ui_get_hp_floater_pos(_team) {
+	return { px: (_team == 0) ? 128 : 1152, py: 58 };
+}
 
 function anim_init() {
 	global.gui_shake_x = 0;
@@ -95,12 +136,15 @@ function anim_init() {
 }
 
 function anim_reset_match() {
+	var _hc = ui_get_hand_center();
+	var _tc = ui_get_table_center();
+
 	anim_hand_map = {};
 	hovered_card_uid = -1;
 	prev_hovered_card_uid = -1;
 	last_click_card_valid = false;
-	last_click_card_x = 640;
-	last_click_card_y = 610;
+	last_click_card_x = _hc.px;
+	last_click_card_y = _hc.py;
 
 	hand_turn_flash = 0;
 	prev_my_active_turn = false;
@@ -117,23 +161,23 @@ function anim_reset_match() {
 	freeze_frames = 0;
 
 	gold_flash_alpha = 0;
-	gold_flash_x = 640;
-	gold_flash_y = 290;
+	gold_flash_x = _tc.cx;
+	gold_flash_y = _tc.cy;
 	cool_flash_alpha = 0;
-	cool_flash_x = 640;
-	cool_flash_y = 290;
+	cool_flash_x = _tc.cx;
+	cool_flash_y = _tc.cy;
 	fx_flash_alpha = 0;
 	fx_flash_col = c_white;
-	fx_flash_x = 640;
-	fx_flash_y = 290;
+	fx_flash_x = _tc.cx;
+	fx_flash_y = _tc.cy;
 	clamp_pop_alpha = 0;
 	fx_popups = [];
 
 	rev_ring_timer = 0;
 	rev_ring_max = 26;
 	rev_ring_dir = 1;
-	rev_ring_x = 640;
-	rev_ring_y = 290;
+	rev_ring_x = _tc.cx;
+	rev_ring_y = _tc.cy;
 
 	reset_wave_timer = 0;
 	reset_wave_max = 20;
@@ -195,17 +239,18 @@ function anim_add_shake(_mag, _frames) {
 
 function anim_get_seat_pos(_seat, _viewer_seat) {
 	var _rel = (_seat - _viewer_seat + 4) mod 4;
-	switch (_rel) {
-		case 0: return { px: 640,  py: 610 }; // Bottom (Me)
-		case 1: return { px: 125,  py: 249 }; // Left Enemy
-		case 2: return { px: 640,  py: 109 }; // Top Partner
-		case 3: return { px: 1155, py: 249 }; // Right Enemy
+	if (_rel == 0) return ui_get_hand_center();
+	var _sr = ui_get_seat_panel_rect(_rel);
+	if (_sr != undefined) {
+		return { px: _sr.x + _sr.w * 0.5, py: _sr.y + _sr.h * 0.5 };
 	}
-	return { px: 640, py: 290 };
+	var _tc = ui_get_table_center();
+	return { px: _tc.cx, py: _tc.cy };
 }
 
 function ui_get_table_card_slot_center(_idx, _total_cnt) {
-	var _ax = 250, _ay = 158, _aw = 780;
+	var _ar = ui_get_table_arena_rect();
+	var _ax = _ar.x, _ay = _ar.y, _aw = _ar.w;
 	var _cw = 76, _ch = 108;
 	var _max_show = min(_total_cnt, 10);
 	var _start_i = _total_cnt - _max_show;
@@ -220,7 +265,8 @@ function ui_get_table_card_slot_center(_idx, _total_cnt) {
 }
 
 function anim_get_reveal_card_center(_idx, _total_cnt = 18) {
-	var _mx = 130, _my = 76;
+	var _mr = ui_get_reveal_modal_rect();
+	var _mx = _mr.x, _my = _mr.y;
 	if (_total_cnt > 18) {
 		var _cw = 68, _ch = 96;
 		var _per_row = 12;
@@ -284,15 +330,17 @@ function anim_trigger_special_fx(_ctype, _cx, _cy, _turn_dir, _play_idx, _is_rev
 			sfx_special_land(CARD_MULTIPLIER, 0, _pan, 3);
 			break;
 		case CARD_REVERSE:
+			var _tc_rev = ui_get_table_center();
 			rev_ring_timer = rev_ring_max;
 			rev_ring_dir = _turn_dir;
-			rev_ring_x = _is_reveal_modal ? _cx : 640;
-			rev_ring_y = _is_reveal_modal ? _cy : 290;
+			rev_ring_x = _is_reveal_modal ? _cx : _tc_rev.cx;
+			rev_ring_y = _is_reveal_modal ? _cy : _tc_rev.cy;
 			sfx_special_land(CARD_REVERSE, 0, _pan, 3);
 			break;
 		case CARD_RESET:
-			var _rx = _is_reveal_modal ? _cx : 640;
-			var _ry = _is_reveal_modal ? _cy : 290;
+			var _tc_rst = ui_get_table_center();
+			var _rx = _is_reveal_modal ? _cx : _tc_rst.cx;
+			var _ry = _is_reveal_modal ? _cy : _tc_rst.cy;
 			part_particles_create(_ps, _rx, _ry, pt_reset_ring, 2);
 			reset_wave_timer = reset_wave_max;
 			bank_flash_alpha = 1.0;
@@ -338,13 +386,14 @@ function anim_trigger_special_fx(_ctype, _cx, _cy, _turn_dir, _play_idx, _is_rev
 			sfx_special_land(CARD_SKIP, 0, _pan, 3);
 			break;
 		case CARD_CLAMP:
+			var _lp_cl = ui_get_limit_popup_pos();
 			clamp_pop_alpha = 1.0;
 			fx_flash_alpha = 1.0;
 			fx_flash_col = make_color_rgb(230, 80, 150);
 			fx_flash_x = _cx;
 			fx_flash_y = _cy;
 			anim_add_shake(2.6, 8);
-			array_push(fx_popups, { px: 640, py: 186, txt: "LIMIT -2", col: make_color_rgb(255, 110, 175), life: 48 });
+			array_push(fx_popups, { px: _lp_cl.cx, py: _lp_cl.cy, txt: "LIMIT -2", col: make_color_rgb(255, 110, 175), life: 48 });
 			sfx_special_land(CARD_CLAMP, 0, _pan, 3);
 			break;
 		case CARD_EMP:
@@ -396,9 +445,10 @@ function anim_trigger_round_finale(_st) {
 	if (_st.phase == PHASE_GAME_OVER) {
 		sfx_match_result(seat_get_team(_st.your_seat) == _st.winner_team);
 	} else if (_is_bust) {
+		var _tc_fin = ui_get_table_center();
 		anim_add_shake(9.5, 24);
 		bust_vignette_alpha = 1.0;
-		part_particles_create(ps_gui_over, 640, 290, pt_bust_spark, 45);
+		part_particles_create(ps_gui_over, _tc_fin.cx, _tc_fin.cy, pt_bust_spark, 45);
 		sfx_bust_explosion();
 	} else {
 		sfx_play(snd_fx_heavy, 0.78, 0.90, 0);
@@ -410,10 +460,10 @@ function anim_trigger_round_finale(_st) {
 	if (_lt >= 0 && _lt <= 1 && _dmg > 0) {
 		ui_hp_target[_lt] = _st.team_hp[_lt];
 		ui_hp_white_flash[_lt] = 1.0;
-		var _fx_x = (_lt == 0) ? 128 : 1152;
+		var _hpos = ui_get_hp_floater_pos(_lt);
 		array_push(ui_hp_floaters, {
-			px: _fx_x,
-			py: 58,
+			px: _hpos.px,
+			py: _hpos.py,
 			vel_y: -2.2,
 			txt: "-" + string(_dmg) + " HP",
 			life: 55,
@@ -429,6 +479,19 @@ function anim_has_active_table_flights() {
 		}
 	}
 	return false;
+}
+
+function anim_on_timer_tick(_sec) {
+	if (client_state != undefined && client_state.turn_timer_sec > 0 && !client_state.match_paused && client_state.phase >= PHASE_BIDDING && client_state.phase <= PHASE_PLAY) {
+		if (_sec <= 5 && _sec >= 1 && _sec != sfx_last_timer_tick) {
+			sfx_last_timer_tick = _sec;
+			sfx_timer_tick(_sec);
+		} else if (_sec > 5) {
+			sfx_last_timer_tick = -1;
+		}
+	} else {
+		sfx_last_timer_tick = -1;
+	}
 }
 
 function anim_on_state_received(_prev, _next) {
@@ -485,18 +548,19 @@ function anim_on_state_received(_prev, _next) {
 		}
 	}
 
-	// Turn timer warning tick (last 5 seconds, once per second)
-	if (_next.turn_timer_sec > 0 && !_next.match_paused && _next.phase >= PHASE_BIDDING && _next.phase <= PHASE_PLAY) {
-		var _sec = _next.timer_sec_left;
-		if (_sec <= 5 && _sec >= 1 && _sec != sfx_last_timer_tick) {
-			sfx_last_timer_tick = _sec;
-			sfx_timer_tick(_sec);
-		} else if (_sec > 5) {
-			sfx_last_timer_tick = -1;
+	// Reshuffle VFX/SFX when continuous shoe reshuffles discard pile
+	if (_prev != undefined && variable_struct_exists(_next, "deck_reshuffle_count") && variable_struct_exists(_prev, "deck_reshuffle_count")) {
+		if (_next.deck_reshuffle_count > _prev.deck_reshuffle_count) {
+			var _dpos_r = ui_get_deck_icon_pos();
+			array_push(fx_popups, { px: _dpos_r.cx, py: _dpos_r.cy, txt: "PRZETASOWANIE!", col: make_color_rgb(120, 225, 255), life: 56 });
+			if (_next.round_number == _prev.round_number) {
+				sfx_round_deal();
+			}
 		}
-	} else {
-		sfx_last_timer_tick = -1;
 	}
+
+	// Turn timer warning tick (last 5 seconds, once per second)
+	anim_on_timer_tick(_next.timer_sec_left);
 
 	// Check local player's turn start (Trigger 1.3)
 	var _my_turn_now = false;
@@ -513,7 +577,7 @@ function anim_on_state_received(_prev, _next) {
 	prev_active_seat = _next.active_seat;
 
 	// Trigger 2.4: Semi-open trade flight between partners (two opposite arcs crossing in center)
-	if (_prev != undefined && _prev.phase == PHASE_SEMI_TRADE && _prev.trade_stage == 1 && _next.phase == PHASE_SET_LIMIT) {
+	if (_prev != undefined && _prev.phase == PHASE_SEMI_TRADE && _prev.trade_stage == 2 && _next.phase == PHASE_SET_LIMIT) {
 		var _win_seat = _prev.bid_winner;
 		var _part_seat = (_win_seat + 2) mod 4;
 		var _p_win = anim_get_seat_pos(_win_seat, _next.your_seat);
@@ -549,11 +613,12 @@ function anim_on_state_received(_prev, _next) {
 			var _tp_pan = _tp.is_topdeck ? 0 : audio_pan_for_seat(_tp.seat, _next.your_seat);
 			var _tp_sup = variable_struct_exists(_tp, "suppressed") ? _tp.suppressed : false;
 			if (_tp.is_topdeck) {
+				var _dpos = ui_get_deck_icon_pos();
 				sfx_card_fly(true, _tp_pan);
 				array_push(flying_cards, {
 					fx_kind: "topdeck",
-					sx: 965,
-					sy: 180,
+					sx: _dpos.cx,
+					sy: _dpos.cy,
 					tx: _dest.cx,
 					ty: _dest.cy,
 					arc_h: -24,
@@ -781,8 +846,9 @@ function anim_step() {
 				if (_fc.card_data != undefined) {
 					anim_trigger_special_fx(_fc.card_data.card_type, _dest.cx, _dest.cy, _fc.turn_dir, _tidx, false, _fc.rolled_w, _fc_pan, _fc_sup);
 					if (!_fc_sup && _fc.card_data.card_type == CARD_NORMAL && _fc.card_data.weight == 0 && client_state != undefined && client_state.mode_id == MODE_COUNTING && modifier_get(client_state.mod_id).zero_override < 0) {
+						var _lp_z = ui_get_limit_popup_pos();
 						clamp_pop_alpha = 1.0;
-						array_push(fx_popups, { px: 640, py: 186, txt: "+2 LIMIT", col: make_color_rgb(100, 240, 175), life: 48 });
+						array_push(fx_popups, { px: _lp_z.cx, py: _lp_z.cy, txt: "+2 LIMIT", col: make_color_rgb(100, 240, 175), life: 48 });
 					}
 				}
 			}
@@ -808,9 +874,11 @@ function anim_step() {
 		var _mult_on_table = (client_state.phase == PHASE_PLAY && client_state.bank_visible && client_state.next_mult > 1);
 		var _mult_in_reveal = (reveal_active && reveal_is_sequential && reveal_mult_active && !reveal_finale_done);
 		if (_mult_on_table && (current_time mod 3 == 0)) {
-			part_particles_create(ps_gui_under, random_range(340, 920), random_range(260, 340), pt_gold_mote, 1);
+			var _ar_m = ui_get_table_arena_rect();
+			part_particles_create(ps_gui_under, random_range(_ar_m.x + 90, _ar_m.x + _ar_m.w - 110), random_range(_ar_m.y + 102, _ar_m.y + 182), pt_gold_mote, 1);
 		} else if (_mult_in_reveal && (current_time mod 3 == 0)) {
-			part_particles_create(ps_gui_over, random_range(320, 940), random_range(220, 340), pt_gold_mote, 1);
+			var _mr_m = ui_get_reveal_modal_rect();
+			part_particles_create(ps_gui_over, random_range(_mr_m.x + 190, _mr_m.x + _mr_m.w - 210), random_range(_mr_m.y + 144, _mr_m.y + 264), pt_gold_mote, 1);
 		}
 	}
 
@@ -944,12 +1012,13 @@ function anim_draw_table_vfx_overlays() {
 
 	// Trigger 3.4: Reset shockwave ring
 	if (reset_wave_timer > 0) {
+		var _tc_wave = ui_get_table_center();
 		var _rw = 1 - (reset_wave_timer / reset_wave_max);
 		var _rad = lerp(24, 380, _rw);
 		draw_set_alpha((1 - _rw) * 0.85);
 		draw_set_color(make_color_rgb(135, 240, 255));
-		draw_circle(640, 290, _rad, true);
-		draw_circle(640, 290, _rad - 3, true);
+		draw_circle(_tc_wave.cx, _tc_wave.cy, _rad, true);
+		draw_circle(_tc_wave.cx, _tc_wave.cy, _rad - 3, true);
 		draw_set_alpha(1.0);
 	}
 
