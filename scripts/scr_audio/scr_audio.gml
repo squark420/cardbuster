@@ -1,4 +1,4 @@
-/// @description Playlist (5 tracks + ducking), stereo panning, 2-layer SFX with 0.05s queue, tension pitch, settings.ini
+/// @description Playlist (6 tracks + ducking), stereo panning, 2-layer SFX with 0.05s queue, tension pitch, settings.ini
 
 function audio_load_settings() {
 	music_volume = 0.25;
@@ -29,7 +29,8 @@ function audio_build_playlist() {
 		{ name: "snd_music_1",     label: "Motyw 1" },
 		{ name: "snd_music_3",     label: "Motyw 3" },
 		{ name: "snd_music_4",     label: "Motyw 4" },
-		{ name: "snd_music_5",     label: "Motyw 5" }
+		{ name: "snd_music_5",     label: "Motyw 5" },
+		{ name: "snd_music_6",     label: "Motyw 6" }
 	];
 	for (var _i = 0; _i < array_length(_candidates); _i++) {
 		var _idx = asset_get_index(_candidates[_i].name);

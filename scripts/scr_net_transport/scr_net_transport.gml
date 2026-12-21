@@ -24,7 +24,6 @@ function net_save_settings() {
 function net_init() {
 	is_host = false;
 	is_connected = false;
-	dev_mode = false;
 	local_prev_seat = -1;
 	local_prev_trade_stage = -1;
 	net_server_sock = -1;
@@ -65,7 +64,6 @@ function net_close_all() {
 	net_pending_sockets = [];
 	is_host = false;
 	is_connected = false;
-	dev_mode = false;
 	local_prev_seat = -1;
 	local_prev_trade_stage = -1;
 	my_seat = -1;
@@ -76,6 +74,9 @@ function net_close_all() {
 	ui_volume_dragging = false;
 	ui_input_blocked = false;
 	ui_deck_tracker_open = false;
+	ui_history_open = false;
+	ui_menu_modal = "";
+	ui_help_tab = 0;
 	ui_mc_cache = undefined;
 	ui_tracker_cache = undefined;
 	ui_hand_strength_cache = undefined;
@@ -89,34 +90,12 @@ function net_close_all() {
 function net_start_solo_bots() {
 	net_save_settings();
 	net_close_all();
-	dev_mode = false;
 	is_host = true;
 	is_connected = true;
 	server_init_match(local_nick);
 	my_seat = 0;
 	server_handle_action(0, { kind: "TOGGLE_SOLO_BOTS" });
-	status_banner = "Tryb Solo (Bot_Tactical vs 2 Safe Boty)";
-	return true;
-}
-
-function net_start_dev_solo() {
-	net_close_all();
-	dev_mode = true;
-	is_host = true;
-	is_connected = true;
-	server_init_match("Dev_A1");
-	var _dev_nicks = ["Dev_A1", "Dev_B1", "Dev_A2", "Dev_B2"];
-	for (var _s = 1; _s < 4; _s++) {
-		srv.seats[_s].connected = true;
-		srv.seats[_s].sock_id = -1;
-		srv.seats[_s].is_host_seat = false;
-		srv.seats[_s].is_bot = false;
-		srv.seats[_s].nick = _dev_nicks[_s];
-	}
-	srv.log_msg = "TRYB DEWELOPERA (SOLO): Wybierz zasady i kliknij START MECZU.";
-	my_seat = 0;
-	status_banner = "Tryb Developera (Solo)";
-	server_broadcast_state();
+	status_banner = "";
 	return true;
 }
 

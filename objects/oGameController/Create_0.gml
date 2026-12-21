@@ -1,34 +1,27 @@
-/// @description Initialize fonts, subsystems, audio, VFX/anim, networking, and 1080p/2K/4K GUI scaling
+/// @description Initialize fonts, subsystems, audio, VFX/anim, networking, and 1080p/1440p Borderless scaling
 
 randomize();
 
 prev_win_w = -1;
 prev_win_h = -1;
+prev_res_preset = -1;
+
+display_res_preset = 0; // 0 = 1920x1080 (default), 1 = 2560x1440 (1440p)
+is_borderless_fs = true; // Default: Borderless Fullscreen (safe against DXGI 0x80070005)
+ui_load_display_settings();
 
 var _dw = display_get_width();
 var _dh = display_get_height();
-var _init_w = 1920;
-var _init_h = 1080;
-if (_dw < _init_w || _dh < _init_h) {
-	var _fit = min((_dw - 80) / 16, (_dh - 80) / 9);
-	_init_w = max(960, floor(_fit) * 16);
-	_init_h = round(_init_w * 9 / 16);
-}
-window_set_size(_init_w, _init_h);
-window_center();
+var _dim = ui_get_res_preset_dims(display_res_preset);
+saved_win_w = min(_dim.w, max(960, _dw - 80));
+saved_win_h = round(saved_win_w * 9 / 16);
+saved_win_x = max(0, floor((_dw - saved_win_w) * 0.5));
+saved_win_y = max(0, floor((_dh - saved_win_h) * 0.5));
 
-is_borderless_fs = false;
-saved_win_x = window_get_x();
-saved_win_y = window_get_y();
-saved_win_w = _init_w;
-saved_win_h = _init_h;
-
+ui_apply_display_settings();
 ui_sync_display_scaling();
 
-ui_font_sm = font_add("Segoe UI", 10, false, false, 32, 383);
-ui_font_md = font_add("Segoe UI", 12, false, false, 32, 383);
-ui_font_lg = font_add("Segoe UI", 15, true, false, 32, 383);
-ui_font_xl = font_add("Segoe UI", 22, true, false, 32, 383);
+ui_load_fonts();
 
 modifiers_init();
 card_visuals_init();
@@ -36,5 +29,6 @@ audio_sfx_init();
 anim_init();
 net_init();
 ui_init();
+discord_rpc_controller_init();
 
 window_set_caption("Karcianka 2v2");

@@ -73,8 +73,8 @@ function mode_get_name(_mode_id) {
 
 function mode_get_desc(_mode_id) {
 	switch (_mode_id) {
-		case MODE_COUNTING: return "Karty odkryte, trwala talia 77 (przetasowanie). Wymiana 3-etapowa (odrzut w ciemno), [Tab] Tracker.";
-		case MODE_BLUFF:    return "Karty zakryte, SPRAWDZAM!, trwala talia 77. Bez wymiany kart; [Tab] anonimowa pula rundy.";
+		case MODE_COUNTING: return "Karty odkryte, trwala talia 77 (przetasowanie). Wymiana 3-etapowa (odrzut w ciemno), Deck Tracker.";
+		case MODE_BLUFF:    return "Karty zakryte, SPRAWDZAM!, trwala talia 77. Bez wymiany kart; anonimowa pula rundy.";
 	}
 	return "";
 }

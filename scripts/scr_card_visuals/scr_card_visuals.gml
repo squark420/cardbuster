@@ -1,4 +1,4 @@
-/// @description Card visual renderer v2 with 11 special types, Surge rolled badge, and own-peek frame
+/// @description Card visual renderer — OLED Cyber-Noir (Figma-aligned: uniform top-left weight badge, center numeral on card_normal, zero bottom nameplate text)
 
 function card_visuals_cleanup() {
 	if (variable_global_exists("card_dynamic_sprites") && is_array(global.card_dynamic_sprites)) {
@@ -50,6 +50,28 @@ function card_visuals_init() {
 		surge:      card_load_slot_sprite("card_surge"),
 		null_c:     card_load_slot_sprite("card_null")
 	};
+	global.card_num_sprites = {
+		n0: card_load_slot_sprite("num_0"),
+		n1: card_load_slot_sprite("num_1"),
+		n2: card_load_slot_sprite("num_2"),
+		n3: card_load_slot_sprite("num_3"),
+		n4: card_load_slot_sprite("num_4"),
+		p2: card_load_slot_sprite("num_p2")
+	};
+}
+
+function card_get_numeral_sprite(_eff_w, _is_zero_vent, _is_modified) {
+	if (!variable_global_exists("card_num_sprites")) return -1;
+	if (_is_zero_vent) return global.card_num_sprites.n0;
+	if (_is_modified && _eff_w == 2) return global.card_num_sprites.p2;
+	switch (_eff_w) {
+		case 0: return global.card_num_sprites.n0;
+		case 1: return global.card_num_sprites.n1;
+		case 2: return global.card_num_sprites.n2;
+		case 3: return global.card_num_sprites.n3;
+		case 4: return global.card_num_sprites.n4;
+	}
+	return -1;
 }
 
 function gui_apply_base_matrix() {
@@ -78,21 +100,102 @@ function card_get_sprite(_ctype) {
 
 function card_get_accent_color(_ctype) {
 	switch (_ctype) {
-		case CARD_NORMAL:     return make_color_rgb(70, 145, 210);
-		case CARD_REVERSE:    return make_color_rgb(52, 210, 215);
-		case CARD_MULTIPLIER: return make_color_rgb(235, 195, 65);
-		case CARD_RESET:      return make_color_rgb(190, 85, 220);
-		case CARD_HEAVY:      return make_color_rgb(215, 65, 65);
-		case CARD_REDUCE:     return make_color_rgb(80, 200, 110);
-		case CARD_UNDO:       return make_color_rgb(240, 130, 55);
-		case CARD_SKIP:       return make_color_rgb(255, 155, 45);
-		case CARD_CLAMP:      return make_color_rgb(225, 75, 145);
-		case CARD_EMP:        return make_color_rgb(115, 110, 255);
-		case CARD_MIRROR:     return make_color_rgb(195, 215, 235);
-		case CARD_SURGE:      return make_color_rgb(245, 235, 75);
-		case CARD_NULL:       return make_color_rgb(155, 165, 185);
+		case CARD_NORMAL:     return make_color_rgb(26, 200, 237);  // #1AC8ED
+		case CARD_REVERSE:    return make_color_rgb(26, 200, 237);  // #1AC8ED
+		case CARD_MULTIPLIER: return make_color_rgb(203, 72, 183);  // #CB48B7
+		case CARD_RESET:      return make_color_rgb(203, 72, 183);  // #CB48B7
+		case CARD_HEAVY:      return make_color_rgb(196, 40, 71);   // #C42847
+		case CARD_REDUCE:     return make_color_rgb(112, 248, 186); // #70F8BA
+		case CARD_UNDO:       return make_color_rgb(240, 150, 72);  // warm amber-orange
+		case CARD_SKIP:       return make_color_rgb(196, 40, 71);   // #C42847
+		case CARD_CLAMP:      return make_color_rgb(203, 72, 183);  // #CB48B7
+		case CARD_EMP:        return make_color_rgb(203, 72, 183);  // #CB48B7
+		case CARD_MIRROR:     return make_color_rgb(140, 152, 173); // #8C98AD
+		case CARD_SURGE:      return make_color_rgb(203, 72, 183);  // #CB48B7
+		case CARD_NULL:       return make_color_rgb(140, 152, 173); // #8C98AD
 	}
-	return c_ltgray;
+	return make_color_rgb(140, 152, 173);
+}
+
+function card_draw_chamfer_poly(_x1, _y1, _x2, _y2, _c, _outline) {
+	var _cc = min(_c, (_x2 - _x1) * 0.45, (_y2 - _y1) * 0.45);
+	if (_outline) {
+		draw_primitive_begin(pr_linestrip);
+		draw_vertex(_x1 + _cc, _y1);
+		draw_vertex(_x2 - _cc, _y1);
+		draw_vertex(_x2, _y1 + _cc);
+		draw_vertex(_x2, _y2 - _cc);
+		draw_vertex(_x2 - _cc, _y2);
+		draw_vertex(_x1 + _cc, _y2);
+		draw_vertex(_x1, _y2 - _cc);
+		draw_vertex(_x1, _y1 + _cc);
+		draw_vertex(_x1 + _cc, _y1);
+		draw_primitive_end();
+	} else {
+		draw_primitive_begin(pr_trianglefan);
+		draw_vertex((_x1 + _x2) * 0.5, (_y1 + _y2) * 0.5);
+		draw_vertex(_x1 + _cc, _y1);
+		draw_vertex(_x2 - _cc, _y1);
+		draw_vertex(_x2, _y1 + _cc);
+		draw_vertex(_x2, _y2 - _cc);
+		draw_vertex(_x2 - _cc, _y2);
+		draw_vertex(_x1 + _cc, _y2);
+		draw_vertex(_x1, _y2 - _cc);
+		draw_vertex(_x1, _y1 + _cc);
+		draw_vertex(_x1 + _cc, _y1);
+		draw_primitive_end();
+	}
+}
+
+function card_draw_soft_glow(_cx, _cy, _rx, _ry, _col, _center_alpha) {
+	var _segs = 28;
+	draw_primitive_begin(pr_trianglefan);
+	draw_vertex_color(_cx, _cy, _col, _center_alpha);
+	for (var _i = 0; _i <= _segs; _i++) {
+		var _ang = (_i / _segs) * 360;
+		draw_vertex_color(_cx + lengthdir_x(_rx, _ang), _cy + lengthdir_y(_ry, _ang), _col, 0.0);
+	}
+	draw_primitive_end();
+}
+
+function card_draw_soft_shadow(_x1, _y1, _x2, _y2, _r, _col, _alpha_base, _oy, _layers) {
+	var _cx = (_x1 + _x2) * 0.5;
+	var _cy = (_y1 + _y2) * 0.5 + _oy;
+	var _rx = (_x2 - _x1) * 0.62 + _layers * 5.0;
+	var _ry = (_y2 - _y1) * 0.58 + _layers * 6.0;
+	card_draw_soft_glow(_cx, _cy, _rx, _ry, _col, _alpha_base);
+	draw_set_alpha(1.0);
+}
+
+function draw_card_art_only(_cx, _cy, _w, _h, _spr, _angle, _glow_col, _alpha) {
+	if (_alpha <= 0.01) return;
+	matrix_set(matrix_world, matrix_build(_cx + global.gui_shake_x, _cy + global.gui_shake_y, 0, 0, 0, _angle, 1, 1, 1));
+
+	var _x1 = -_w * 0.5;
+	var _y1 = -_h * 0.5;
+	var _x2 = _w * 0.5;
+	var _y2 = _h * 0.5;
+	var _rr = max(6, round(_w * 0.065));
+
+	// Smooth feathered OLED radial glow behind floating menu cards (zero hard box edges)
+	card_draw_soft_glow(0, 14, _w * 0.72, _h * 0.64, _glow_col, 0.30 * _alpha);
+	card_draw_soft_glow(0, 10, _w * 0.58, _h * 0.54, c_black, 0.55 * _alpha);
+
+	draw_set_alpha(_alpha);
+	if (_spr != -1) {
+		var _prev_tf = gpu_get_texfilter();
+		gpu_set_texfilter(true);
+		draw_sprite_stretched(_spr, 0, _x1, _y1, _w, _h);
+		gpu_set_texfilter(_prev_tf);
+	} else {
+		draw_set_color(make_color_rgb(11, 15, 23));
+		draw_roundrect_ext(_x1, _y1, _x2, _y2, _rr, _rr, false);
+		draw_set_color(_glow_col);
+		draw_roundrect_ext(_x1, _y1, _x2, _y2, _rr, _rr, true);
+	}
+
+	draw_set_alpha(1.0);
+	gui_apply_base_matrix();
 }
 
 function draw_card_back_ex(_cx, _cy, _w, _h, _label, _xscale, _yscale, _angle, _alpha) {
@@ -105,31 +208,38 @@ function draw_card_back_ex(_cx, _cy, _w, _h, _label, _xscale, _yscale, _angle, _
 	var _y1 = -_h * 0.5;
 	var _x2 = _w * 0.5;
 	var _y2 = _h * 0.5;
+	var _rr = max(3, round(_w * 0.08));
 
-	draw_set_alpha(_alpha * 0.35);
-	draw_set_color(c_black);
-	draw_rectangle(_x1 + 3, _y1 + 5, _x2 + 3, _y2 + 5, false);
+	card_draw_soft_shadow(_x1, _y1, _x2, _y2, _rr, c_black, 0.50 * _alpha, 5, 3);
 
 	draw_set_alpha(_alpha);
 	var _spr = global.card_sprites.back;
 	if (_spr != -1) {
+		var _prev_tf = gpu_get_texfilter();
+		gpu_set_texfilter(true);
 		draw_sprite_stretched(_spr, 0, _x1, _y1, _w, _h);
+		gpu_set_texfilter(_prev_tf);
 	} else {
-		draw_set_color(make_color_rgb(24, 30, 42));
-		draw_rectangle(_x1, _y1, _x2, _y2, false);
-		draw_set_color(make_color_rgb(65, 82, 110));
-		draw_rectangle(_x1, _y1, _x2, _y2, true);
-		draw_rectangle(_x1 + 5, _y1 + 5, _x2 - 5, _y2 - 5, true);
-		draw_set_color(make_color_rgb(90, 115, 150));
+		draw_set_color(make_color_rgb(9, 12, 18));
+		draw_roundrect_ext(_x1, _y1, _x2, _y2, _rr, _rr, false);
+		draw_set_color(make_color_rgb(27, 35, 51));
+		draw_roundrect_ext(_x1, _y1, _x2, _y2, _rr, _rr, true);
+		draw_set_color(make_color_rgb(26, 200, 237));
+		draw_set_alpha(0.35 * _alpha);
 		draw_line(_x1 + 8, _y1 + 8, _x2 - 8, _y2 - 8);
 		draw_line(_x2 - 8, _y1 + 8, _x1 + 8, _y2 - 8);
+		draw_set_alpha(_alpha);
 	}
 	if (_label != "") {
-		draw_set_font(ui_font_sm);
+		draw_set_color(make_color_rgb(6, 8, 14));
+		draw_set_alpha(0.76 * _alpha);
+		card_draw_chamfer_poly(-_w * 0.42, -10, _w * 0.42, 10, 4, false);
+		draw_set_alpha(_alpha);
+		draw_set_font(ui_font_xs);
 		draw_set_halign(fa_center);
 		draw_set_valign(fa_middle);
-		draw_set_color(c_white);
-		draw_text(0, 0, _label);
+		draw_set_color(make_color_rgb(238, 243, 250));
+		ui_text(0, 0, _label);
 	}
 
 	draw_set_alpha(1.0);
@@ -140,14 +250,14 @@ function draw_card_back(_x, _y, _w, _h, _label) {
 	draw_card_back_ex(_x + _w * 0.5, _y + _h * 0.5, _w, _h, _label, 1, 1, 0, 1);
 }
 
-function draw_card_face_ex(_cx, _cy, _w, _h, _card, _mod_id, _selected, _hovered, _undone, _xscale, _yscale, _angle, _alpha, _rolled_weight = undefined, _own_peek = false, _suppressed = false) {
+function draw_card_face_ex(_cx, _cy, _w, _h, _card, _mod_id, _selected, _hovered, _undone, _xscale, _yscale, _angle, _alpha, _rolled_weight = undefined, _own_peek = false, _suppressed = false, _hide_badges = false) {
 	if (!variable_global_exists("card_sprites")) card_visuals_init();
 	if (_alpha <= 0.01) return;
 
 	var _ct = _card.card_type;
 	var _spr = card_get_sprite(_ct);
 	var _is_zero_vent = (_ct == CARD_NORMAL && _card.weight == 0 && modifier_get(_mod_id).zero_override < 0);
-	var _acc = _is_zero_vent ? make_color_rgb(45, 220, 175) : card_get_accent_color(_ct);
+	var _acc = _is_zero_vent ? make_color_rgb(112, 248, 186) : card_get_accent_color(_ct);
 
 	matrix_set(matrix_world, matrix_build(_cx + global.gui_shake_x, _cy + global.gui_shake_y, 0, 0, 0, _angle, max(0.02, _xscale), max(0.02, _yscale), 1));
 
@@ -155,125 +265,173 @@ function draw_card_face_ex(_cx, _cy, _w, _h, _card, _mod_id, _selected, _hovered
 	var _y1 = -_h * 0.5;
 	var _x2 = _w * 0.5;
 	var _y2 = _h * 0.5;
+	var _rr = max(4, round(_w * 0.08));
 
-	draw_set_alpha(_alpha * 0.35);
-	draw_set_color(c_black);
-	draw_rectangle(_x1 + 3, _y1 + 5, _x2 + 3, _y2 + 5, false);
+	// Soft drop shadow / OLED hover & selection glow
+	if (_selected) {
+		var _pulse_s = 0.5 + 0.5 * sin(current_time * 0.009);
+		var _scol_g = merge_color(make_color_rgb(26, 200, 237), make_color_rgb(112, 248, 186), _pulse_s);
+		card_draw_soft_shadow(_x1, _y1, _x2, _y2, _rr, _scol_g, (0.38 + 0.14 * _pulse_s) * _alpha, 6, 4);
+	} else if (_hovered) {
+		card_draw_soft_shadow(_x1, _y1, _x2, _y2, _rr, make_color_rgb(26, 200, 237), 0.42 * _alpha, 6, 4);
+	} else {
+		card_draw_soft_shadow(_x1, _y1, _x2, _y2, _rr, c_black, 0.52 * _alpha, 5, 3);
+	}
 
 	draw_set_alpha(_alpha);
 	if (_spr != -1) {
+		var _prev_tf = gpu_get_texfilter();
+		gpu_set_texfilter(true);
 		draw_sprite_stretched(_spr, 0, _x1, _y1, _w, _h);
+		gpu_set_texfilter(_prev_tf);
+
+		// Art-matched beveled Cyber-Noir numeral inside center medallion for card_normal ONLY
+		if (_ct == CARD_NORMAL && !_hide_badges) {
+			var _eff_n = card_get_effective_weight(_card, _mod_id, _rolled_weight);
+			var _mod_n = (_eff_n != _card.weight);
+			var _ny = round(_h * 0.01);
+			var _num_spr = card_get_numeral_sprite(_eff_n, _is_zero_vent, _mod_n);
+			if (_num_spr >= 0) {
+				var _nsz = _w * 0.56;
+				var _prev_ntf = gpu_get_texfilter();
+				gpu_set_texfilter(true);
+				draw_sprite_stretched_ext(_num_spr, 0, -_nsz * 0.5, _ny - _nsz * 0.5, _nsz, _nsz, c_white, _alpha);
+				gpu_set_texfilter(_prev_ntf);
+			} else {
+				var _num_txt = _is_zero_vent ? "0" : (_mod_n && _eff_n > 0 ? ("+" + string(_eff_n)) : string(_eff_n));
+				var _num_col = _is_zero_vent ? make_color_rgb(112, 248, 186) : (_mod_n ? make_color_rgb(26, 200, 237) : make_color_rgb(175, 190, 215));
+				var _nsc = (_w / 96.0) * ((_mod_n && _eff_n > 0) ? 0.80 : 1.0);
+				draw_set_font(ui_font_card_num);
+				draw_set_halign(fa_center);
+				draw_set_valign(fa_middle);
+				draw_set_alpha(0.75 * _alpha);
+				draw_set_color(c_black);
+				ui_text_sc(1, _ny + 2, _num_txt, _nsc, _nsc, 0);
+				draw_set_alpha(_alpha);
+				draw_set_color(_num_col);
+				ui_text_sc(0, _ny, _num_txt, _nsc, _nsc, 0);
+			}
+		}
 	} else {
-		draw_set_color(make_color_rgb(22, 26, 34));
-		draw_rectangle(_x1, _y1, _x2, _y2, false);
-
+		// Clean OLED procedural fallback (only if PNG missing)
+		draw_set_color(make_color_rgb(11, 15, 23));
+		draw_roundrect_ext(_x1, _y1, _x2, _y2, _rr, _rr, false);
 		draw_set_color(_acc);
-		draw_set_alpha(0.22 * _alpha);
-		draw_rectangle(_x1 + 4, _y1 + 4, _x2 - 4, _y2 - 4, false);
+		draw_set_alpha(0.16 * _alpha);
+		draw_roundrect_ext(_x1 + 3, _y1 + 3, _x2 - 3, _y2 - 3, max(2, _rr - 2), max(2, _rr - 2), false);
 		draw_set_alpha(_alpha);
-
-		var _ey = _y1 + _h * 0.52;
-		draw_set_color(make_color_rgb(14, 17, 24));
-		draw_rectangle(_x1 + 6, _ey - 20, _x2 - 6, _ey + 20, false);
-		draw_set_color(_acc);
-		draw_rectangle(_x1 + 6, _ey - 20, _x2 - 6, _ey + 20, true);
-
-		draw_set_font((_w < 84) ? ui_font_md : ui_font_lg);
+		var _ey = round(_h * 0.01);
+		draw_set_font((_ct == CARD_NORMAL) ? ui_font_card_num : ui_font_lg);
 		draw_set_halign(fa_center);
 		draw_set_valign(fa_middle);
 		draw_set_color(_acc);
-		var _center_txt = _is_zero_vent ? "LIM+2" : ((_ct == CARD_NORMAL) ? string(_card.weight) : card_get_short_code(_ct));
+		var _center_txt = _is_zero_vent ? "0" : ((_ct == CARD_NORMAL) ? string(_card.weight) : card_get_short_code(_ct));
 		if (_ct == CARD_SURGE && _rolled_weight != undefined) {
 			var _seff = card_get_effective_weight(_card, _mod_id, _rolled_weight);
 			_center_txt = (_seff > 0) ? ("+" + string(_seff)) : string(_seff);
 		}
-		draw_text(0, _ey, _center_txt);
-
-		draw_set_font(ui_font_sm);
-		draw_set_halign(fa_center);
-		draw_set_valign(fa_bottom);
-		draw_set_color(c_ltgray);
-		var _lbl = _is_zero_vent ? "Zero (+2L)" : card_get_title(_ct);
-		var _lw = max(1, string_width(_lbl));
-		var _lsc = min(1.0, (_w - 14) / _lw);
-		draw_text_transformed(0, _y2 - 6, _lbl, _lsc, _lsc, 0);
+		ui_text(0, _ey, _center_txt);
+		draw_set_color(make_color_rgb(27, 35, 51));
+		draw_roundrect_ext(_x1, _y1, _x2, _y2, _rr, _rr, true);
 	}
 
+	// Highlight borders ONLY for selected / hovered / own_peek (NO 1px ugly frame on normal cards!)
 	if (_selected) {
-		var _pulse = 0.5 + 0.5 * sin(current_time * 0.010);
-		var _pcol = merge_color(_acc, make_color_rgb(255, 235, 85), _pulse);
-		var _pad = 2 + _pulse * 2.5;
-		draw_set_alpha(_alpha * (0.65 + 0.35 * _pulse));
+		var _pulse = 0.5 + 0.5 * sin(current_time * 0.009);
+		var _pcol = merge_color(make_color_rgb(26, 200, 237), make_color_rgb(112, 248, 186), _pulse);
+		draw_set_alpha(_alpha * (0.8 + 0.2 * _pulse));
 		draw_set_color(_pcol);
-		draw_rectangle(_x1 - _pad, _y1 - _pad, _x2 + _pad, _y2 + _pad, true);
-		draw_rectangle(_x1 - 1, _y1 - 1, _x2 + 1, _y2 + 1, true);
+		draw_roundrect_ext(_x1 - 1, _y1 - 1, _x2 + 1, _y2 + 1, _rr + 1, _rr + 1, true);
+		draw_roundrect_ext(_x1, _y1, _x2, _y2, _rr, _rr, true);
 		draw_set_alpha(_alpha);
 	} else if (_hovered) {
-		draw_set_color(c_white);
-		draw_rectangle(_x1 - 1, _y1 - 1, _x2 + 1, _y2 + 1, true);
+		draw_set_color(make_color_rgb(26, 200, 237));
+		draw_roundrect_ext(_x1, _y1, _x2, _y2, _rr, _rr, true);
+		draw_roundrect_ext(_x1 - 1, _y1 - 1, _x2 + 1, _y2 + 1, _rr + 1, _rr + 1, true);
 	} else if (_own_peek) {
-		draw_set_color(make_color_rgb(100, 235, 255));
-		draw_rectangle(_x1 - 1, _y1 - 1, _x2 + 1, _y2 + 1, true);
-		draw_rectangle(_x1 + 1, _y1 + 1, _x2 - 1, _y2 - 1, true);
-	} else {
-		draw_set_color(_acc);
-		draw_rectangle(_x1, _y1, _x2, _y2, true);
+		draw_set_color(make_color_rgb(26, 200, 237));
+		draw_roundrect_ext(_x1, _y1, _x2, _y2, _rr, _rr, true);
 	}
 
-	// Top-left weight badge (uses rolled_weight for Surge when known)
-	var _eff = card_get_effective_weight(_card, _mod_id, _rolled_weight);
-	var _raw_w = (_ct == CARD_SURGE && _rolled_weight != undefined) ? _rolled_weight : _card.weight;
-	var _modified = (_eff != _raw_w);
-	var _badge_bg = _modified ? make_color_rgb(25, 95, 120) : make_color_rgb(12, 15, 22);
-	var _badge_fg = _modified ? make_color_rgb(110, 240, 255) : c_white;
+	if (!_hide_badges) {
+		// Uniform small chamfered top-left weight badge on ALL cards (base + special)
+		var _eff = card_get_effective_weight(_card, _mod_id, _rolled_weight);
+		var _raw_w = (_ct == CARD_SURGE && _rolled_weight != undefined) ? _rolled_weight : _card.weight;
+		var _modified = (_eff != _raw_w);
+		var _is_unrolled_surge = (_ct == CARD_SURGE && _rolled_weight == undefined);
+		var _badge_brd = _modified ? make_color_rgb(26, 200, 237) : _acc;
+		var _badge_fg = (_is_zero_vent || (_eff < 0 && !_modified) || _modified) ? _badge_brd : make_color_rgb(238, 243, 250);
+		if (_modified) _badge_fg = make_color_rgb(112, 248, 186);
 
-	draw_set_color(_badge_bg);
-	draw_rectangle(_x1 + 4, _y1 + 4, _x1 + 36, _y1 + 28, false);
-	draw_set_color(_acc);
-	draw_rectangle(_x1 + 4, _y1 + 4, _x1 + 36, _y1 + 28, true);
+		var _bw = round(clamp(_w * 0.29, 22, 30));
+		var _bh = round(clamp(_h * 0.16, 17, 22));
+		var _bx1 = _x1 + 5;
+		var _by1 = _y1 + 5;
+		var _bx2 = _bx1 + _bw;
+		var _by2 = _by1 + _bh;
 
-	draw_set_font(ui_font_md);
-	draw_set_halign(fa_center);
-	draw_set_valign(fa_middle);
-	draw_set_color(_badge_fg);
-	var _wtxt = (_eff > 0) ? ("+" + string(_eff)) : string(_eff);
-	draw_text(_x1 + 20, _y1 + 16, _wtxt);
+		draw_set_alpha(0.94 * _alpha);
+		draw_set_color(make_color_rgb(5, 7, 12));
+		card_draw_chamfer_poly(_bx1, _by1, _bx2, _by2, 4, false);
+		draw_set_alpha(0.90 * _alpha);
+		draw_set_color(_badge_brd);
+		card_draw_chamfer_poly(_bx1, _by1, _bx2, _by2, 4, true);
+		draw_set_alpha(_alpha);
 
-	if (_own_peek) {
-		draw_set_color(make_color_rgb(18, 60, 82));
-		draw_rectangle(_x2 - 28, _y1 + 4, _x2 - 4, _y1 + 22, false);
-		draw_set_color(make_color_rgb(100, 235, 255));
-		draw_rectangle(_x2 - 28, _y1 + 4, _x2 - 4, _y1 + 22, true);
-		draw_set_font(ui_font_sm);
+		var _wtxt = _is_unrolled_surge ? chr(177) : ((_eff > 0) ? ("+" + string(_eff)) : string(_eff));
+		if (_is_zero_vent && _eff == 0) _wtxt = "0";
+		draw_set_font(ui_font_xs);
 		draw_set_halign(fa_center);
 		draw_set_valign(fa_middle);
-		draw_text(_x2 - 16, _y1 + 13, "TY");
+		draw_set_color(_badge_fg);
+		ui_text((_bx1 + _bx2) * 0.5, (_by1 + _by2) * 0.5, _wtxt);
+
+		if (_own_peek) {
+			var _tx2 = _x2 - 5;
+			var _tx1 = _tx2 - 22;
+			draw_set_alpha(0.94 * _alpha);
+			draw_set_color(make_color_rgb(8, 28, 40));
+			card_draw_chamfer_poly(_tx1, _by1, _tx2, _by1 + 17, 3, false);
+			draw_set_color(make_color_rgb(26, 200, 237));
+			card_draw_chamfer_poly(_tx1, _by1, _tx2, _by1 + 17, 3, true);
+			draw_set_alpha(_alpha);
+			draw_set_font(ui_font_xs);
+			draw_set_halign(fa_center);
+			draw_set_valign(fa_middle);
+			ui_text((_tx1 + _tx2) * 0.5, _by1 + 8.5, "TY");
+		}
 	}
 
+	// Undone / EMP overlay tags (OLED Cyber-Noir palette)
 	if (_undone) {
-		draw_set_alpha(0.65 * _alpha);
+		draw_set_alpha(0.70 * _alpha);
 		draw_set_color(c_black);
-		draw_rectangle(_x1, _y1, _x2, _y2, false);
+		draw_roundrect_ext(_x1, _y1, _x2, _y2, _rr, _rr, false);
 		draw_set_alpha(_alpha);
-		draw_set_color(make_color_rgb(235, 80, 80));
-		draw_line_width(_x1 + 6, _y1 + 6, _x2 - 6, _y2 - 6, 3);
-		draw_line_width(_x2 - 6, _y1 + 6, _x1 + 6, _y2 - 6, 3);
-		draw_set_font(ui_font_sm);
-		draw_set_halign(fa_center);
-		draw_set_valign(fa_top);
-		draw_text(0, _y1 + 32, "COFNIETA");
-	} else if (_suppressed) {
-		draw_set_alpha(0.88 * _alpha);
-		draw_set_color(make_color_rgb(42, 28, 72));
-		draw_rectangle(_x1 + 4, _y2 - 22, _x2 - 4, _y2 - 4, false);
-		draw_set_color(make_color_rgb(170, 150, 255));
-		draw_rectangle(_x1 + 4, _y2 - 22, _x2 - 4, _y2 - 4, true);
-		draw_set_font(ui_font_sm);
+		draw_set_color(make_color_rgb(196, 40, 71));
+		draw_line_width(_x1 + 8, _y1 + 8, _x2 - 8, _y2 - 8, 2.5);
+		draw_line_width(_x2 - 8, _y1 + 8, _x1 + 8, _y2 - 8, 2.5);
+		draw_set_color(make_color_rgb(24, 9, 14));
+		card_draw_chamfer_poly(-_w * 0.42, -10, _w * 0.42, 10, 4, false);
+		draw_set_color(make_color_rgb(196, 40, 71));
+		card_draw_chamfer_poly(-_w * 0.42, -10, _w * 0.42, 10, 4, true);
+		draw_set_font(ui_font_xs);
 		draw_set_halign(fa_center);
 		draw_set_valign(fa_middle);
-		draw_set_color(make_color_rgb(220, 210, 255));
-		draw_text(0, _y2 - 13, "EMP");
+		draw_set_color(make_color_rgb(244, 180, 194));
+		ui_text(0, 0, "COFNIETA");
+	} else if (_suppressed) {
+		draw_set_alpha(0.92 * _alpha);
+		draw_set_color(make_color_rgb(28, 15, 34));
+		card_draw_chamfer_poly(_x1 + 6, _y2 - 22, _x2 - 6, _y2 - 5, 4, false);
+		draw_set_color(make_color_rgb(203, 72, 183));
+		card_draw_chamfer_poly(_x1 + 6, _y2 - 22, _x2 - 6, _y2 - 5, 4, true);
 		draw_set_alpha(_alpha);
+		draw_set_font(ui_font_xs);
+		draw_set_halign(fa_center);
+		draw_set_valign(fa_middle);
+		draw_set_color(make_color_rgb(243, 211, 238));
+		ui_text(0, _y2 - 13.5, "EMP");
 	}
 
 	draw_set_alpha(1.0);
@@ -281,5 +439,5 @@ function draw_card_face_ex(_cx, _cy, _w, _h, _card, _mod_id, _selected, _hovered
 }
 
 function draw_card_face(_x, _y, _w, _h, _card, _mod_id, _selected, _hovered, _undone) {
-	draw_card_face_ex(_x + _w * 0.5, _y + _h * 0.5, _w, _h, _card, _mod_id, _selected, _hovered, _undone, 1, 1, 0, 1, undefined, false, false);
+	draw_card_face_ex(_x + _w * 0.5, _y + _h * 0.5, _w, _h, _card, _mod_id, _selected, _hovered, _undone, 1, 1, 0, 1, undefined, false, false, false);
 }

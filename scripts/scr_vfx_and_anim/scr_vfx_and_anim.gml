@@ -1,7 +1,7 @@
 /// @description Centralized UI layout helpers, procedural animations, manual GUI particle systems, screenshake, and VFX triggers
 
 function ui_get_table_arena_rect() {
-	return { x: 250, y: 158, w: 780, h: 264 };
+	return { x: 240, y: 146, w: 800, h: 274 };
 }
 
 function ui_get_table_center() {
@@ -11,34 +11,34 @@ function ui_get_table_center() {
 
 function ui_get_deck_icon_pos() {
 	var _a = ui_get_table_arena_rect();
-	return { cx: _a.x + _a.w - 26, cy: _a.y + 26 };
+	return { cx: _a.x + 761, cy: _a.y + 37 };
 }
 
 function ui_get_limit_popup_pos() {
 	var _a = ui_get_table_arena_rect();
-	return { cx: _a.x + _a.w * 0.5, cy: _a.y + 28 };
+	return { cx: _a.x + _a.w * 0.5, cy: _a.y + 44 };
 }
 
 function ui_get_seat_panel_rect(_rel) {
 	switch (_rel) {
-		case 0: return { x: 20,   y: 570, w: 210, h: 78 };
-		case 1: return { x: 20,   y: 210, w: 210, h: 78 };
-		case 2: return { x: 515,  y: 72,  w: 250, h: 74 };
-		case 3: return { x: 1050, y: 210, w: 210, h: 78 };
+		case 0: return { x: 540,  y: 616, w: 200, h: 46 };
+		case 1: return { x: 28,   y: 260, w: 186, h: 46 };
+		case 2: return { x: 547,  y: 78,  w: 186, h: 46 };
+		case 3: return { x: 1066, y: 260, w: 186, h: 46 };
 	}
 	return undefined;
 }
 
 function ui_get_hand_center() {
-	return { px: 640, py: 610 };
+	return { px: 640, py: 616 };
 }
 
 function ui_get_reveal_modal_rect() {
-	return { x: 130, y: 76, w: 1020, h: 568 };
+	return { x: 130, y: 72, w: 1020, h: 576 };
 }
 
 function ui_get_hp_floater_pos(_team) {
-	return { px: (_team == 0) ? 128 : 1152, py: 58 };
+	return { px: (_team == 0) ? 130 : 1150, py: 56 };
 }
 
 function anim_init() {
@@ -251,16 +251,16 @@ function anim_get_seat_pos(_seat, _viewer_seat) {
 function ui_get_table_card_slot_center(_idx, _total_cnt) {
 	var _ar = ui_get_table_arena_rect();
 	var _ax = _ar.x, _ay = _ar.y, _aw = _ar.w;
-	var _cw = 76, _ch = 108;
+	var _cw = 84, _ch = 119;
 	var _max_show = min(_total_cnt, 10);
 	var _start_i = _total_cnt - _max_show;
 	var _vis_k = clamp(_idx - _start_i, 0, max(0, _max_show - 1));
-	var _step_x = min(94, (_aw - 48 - _cw) / max(1, _max_show - 1));
-	var _base_x = _ax + 24;
-	var _base_y = _ay + 84;
+	var _step_x = (_max_show <= 1) ? 0 : min(114, (_aw - 64 - _cw) / (_max_show - 1));
+	var _row_w = _cw + (_max_show - 1) * _step_x;
+	var _base_x = _ax + (_aw - _row_w) * 0.5;
 	return {
 		cx: _base_x + _vis_k * _step_x + _cw * 0.5,
-		cy: _base_y + _ch * 0.5
+		cy: _ay + 182
 	};
 }
 
@@ -977,8 +977,8 @@ function anim_draw_flying_cards(_st) {
 
 		var _ang = lerp(_fc.start_ang, _fc.end_ang, _e);
 		var _alpha = _fc.fade_out ? (1 - _e) : 1.0;
-		var _cw = 76;
-		var _ch = 108;
+		var _cw = 84;
+		var _ch = 119;
 
 		if (_fc.show_back || _fc.card_data == undefined) {
 			draw_card_back_ex(_px, _py, _cw, _ch, "", 1, 1, _ang, _alpha);
@@ -1077,17 +1077,17 @@ function anim_draw_screen_overlays() {
 		draw_set_halign(fa_center);
 		draw_set_valign(fa_middle);
 		draw_set_color(c_black);
-		draw_text(3, 3, "SPRAWDZAM!");
-		draw_set_color(make_color_rgb(255, 85, 90));
-		draw_text(0, 0, "SPRAWDZAM!");
+		ui_text(3, 3, "SPRAWDZAM!");
+		draw_set_color(make_color_rgb(196, 40, 71));
+		ui_text(0, 0, "SPRAWDZAM!");
 		draw_set_alpha(1.0);
 		gui_apply_base_matrix();
 	}
 
-	// Trigger 4.4: Red bust vignette on screen edges
+	// Trigger 4.4: Red bust vignette on screen edges (OLED crimson)
 	if (bust_vignette_alpha > 0.01) {
 		var _va = bust_vignette_alpha;
-		draw_set_color(make_color_rgb(235, 30, 35));
+		draw_set_color(make_color_rgb(196, 40, 71));
 		for (var _b = 0; _b < 6; _b++) {
 			var _pad = _b * 10;
 			draw_set_alpha(_va * (0.36 - _b * 0.05));
@@ -1105,9 +1105,9 @@ function anim_draw_screen_overlays() {
 		draw_set_halign(fa_center);
 		draw_set_valign(fa_middle);
 		draw_set_color(c_black);
-		draw_text(_pop.px + 1, _pop.py + 1, _pop.txt);
+		ui_text(_pop.px + 1, _pop.py + 1, _pop.txt);
 		draw_set_color(_pop.col);
-		draw_text(_pop.px, _pop.py, _pop.txt);
+		ui_text(_pop.px, _pop.py, _pop.txt);
 	}
 	draw_set_alpha(1.0);
 	for (var _f = 0; _f < array_length(ui_hp_floaters); _f++) {
@@ -1118,9 +1118,9 @@ function anim_draw_screen_overlays() {
 		draw_set_halign(fa_center);
 		draw_set_valign(fa_middle);
 		draw_set_color(c_black);
-		draw_text(_fl.px + 2, _fl.py + 2, _fl.txt);
-		draw_set_color(make_color_rgb(255, 90, 90));
-		draw_text(_fl.px, _fl.py, _fl.txt);
+		ui_text(_fl.px + 2, _fl.py + 2, _fl.txt);
+		draw_set_color(make_color_rgb(196, 40, 71));
+		ui_text(_fl.px, _fl.py, _fl.txt);
 	}
 	draw_set_alpha(1.0);
 }

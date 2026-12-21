@@ -129,12 +129,12 @@ function modifier_roll_random() {
 
 function modifier_get_accent_color(_mod_id) {
 	switch (_mod_id) {
-		case MOD_HOT_START:     return make_color_rgb(245, 115, 55);
-		case MOD_HIGH_FLOOR:    return make_color_rgb(240, 200, 75);
-		case MOD_HEAVY_ZEROS:   return make_color_rgb(65, 220, 195);
-		case MOD_OVERLOAD:      return make_color_rgb(235, 65, 85);
-		case MOD_SHORT_CIRCUIT: return make_color_rgb(80, 210, 255);
-		case MOD_SPECIAL_ECHO:  return make_color_rgb(185, 120, 250);
+		case MOD_HOT_START:     return make_color_rgb(235, 118, 80);
+		case MOD_HIGH_FLOOR:    return make_color_rgb(203, 72, 183);
+		case MOD_HEAVY_ZEROS:   return make_color_rgb(112, 248, 186);
+		case MOD_OVERLOAD:      return make_color_rgb(196, 40, 71);
+		case MOD_SHORT_CIRCUIT: return make_color_rgb(26, 200, 237);
+		case MOD_SPECIAL_ECHO:  return make_color_rgb(203, 72, 183);
 	}
-	return make_color_rgb(110, 150, 200);
+	return make_color_rgb(203, 72, 183);
 }

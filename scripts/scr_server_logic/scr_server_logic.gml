@@ -673,60 +673,6 @@ function server_handle_action(_seat, _act) {
 			server_broadcast_state();
 			return;
 		}
-		if (_kind == "TOGGLE_DUO_BOTS" && _is_host_sender) {
-			var _bot_cnt = 0;
-			var _human_cnt = 0;
-			for (var _s = 0; _s < 4; _s++) {
-				if (srv.seats[_s].connected) {
-					if (srv.seats[_s].is_bot) _bot_cnt++;
-					else _human_cnt++;
-				}
-			}
-			if (_bot_cnt > 0) {
-				for (var _s = 0; _s < 4; _s++) {
-					if (srv.seats[_s].is_bot) {
-						srv.seats[_s] = {
-							connected: false, sock_id: -1, is_host_seat: false, is_bot: false, bot_style: "", nick: "",
-							hand: [], ready_next: false
-						};
-					}
-				}
-				srv.log_msg = "Usunieto boty z lobby.";
-				server_broadcast_state();
-			} else {
-				if (_human_cnt > 2) {
-					srv.log_msg = "DUO vs 2 Boty wymaga maks. 2 graczy w lobby.";
-					server_broadcast_state();
-					return;
-				}
-				var _hs = srv.host_seat;
-				var _ps = (_hs + 2) mod 4;
-				var _e1 = (_hs + 1) mod 4;
-				var _e2 = (_hs + 3) mod 4;
-				var _enemies = [_e1, _e2];
-				for (var _ei = 0; _ei < 2; _ei++) {
-					var _es = _enemies[_ei];
-					if (srv.seats[_es].connected && !srv.seats[_es].is_bot) {
-						srv.seats[_ps] = srv.seats[_es];
-						srv.seats[_es] = {
-							connected: false, sock_id: -1, is_host_seat: false, is_bot: false, bot_style: "", nick: "",
-							hand: [], ready_next: false
-						};
-					}
-				}
-				srv.seats[_e1] = {
-					connected: true, sock_id: -1, is_host_seat: false, is_bot: true, bot_style: "safe", nick: "Bot_Safe_1",
-					hand: [], ready_next: false
-				};
-				srv.seats[_e2] = {
-					connected: true, sock_id: -1, is_host_seat: false, is_bot: true, bot_style: "safe", nick: "Bot_Safe_2",
-					hand: [], ready_next: false
-				};
-				srv.log_msg = "Tryb DUO aktywny: 2 Safe Boty w przeciwnej druzynie!";
-				server_broadcast_state();
-			}
-			return;
-		}
 		if (_kind == "TOGGLE_SOLO_BOTS" && _is_host_sender) {
 			var _bot_cnt_s = 0;
 			var _human_cnt_s = 0;
@@ -950,10 +896,8 @@ function server_handle_action(_seat, _act) {
 		if (_kind == "READY_NEXT_ROUND") {
 			srv.seats[_seat].ready_next = true;
 			var _all_r = true;
-			if (!dev_mode) {
-				for (var _s = 0; _s < 4; _s++) {
-					if (!srv.seats[_s].ready_next) { _all_r = false; break; }
-				}
+			for (var _s = 0; _s < 4; _s++) {
+				if (!srv.seats[_s].ready_next) { _all_r = false; break; }
 			}
 			if (_all_r) {
 				server_start_round();
@@ -971,10 +915,8 @@ function server_handle_action(_seat, _act) {
 		if (_kind == "REMATCH_READY") {
 			srv.seats[_seat].ready_next = true;
 			var _all_rm = true;
-			if (!dev_mode) {
-				for (var _s = 0; _s < 4; _s++) {
-					if (!srv.seats[_s].ready_next) { _all_rm = false; break; }
-				}
+			for (var _s = 0; _s < 4; _s++) {
+				if (!srv.seats[_s].ready_next) { _all_rm = false; break; }
 			}
 			if (_all_rm) {
 				server_start_fresh_match();
@@ -1001,15 +943,13 @@ function server_tick_timer() {
 			var _sec = ceil(srv.timer_sec_rem);
 			if (_sec != srv.timer_last_sent_sec) {
 				srv.timer_last_sent_sec = _sec;
-				if (dev_mode || (srv.host_seat >= 0 && srv.seats[srv.host_seat].connected)) {
+				if (srv.host_seat >= 0 && srv.seats[srv.host_seat].connected) {
 					client_apply_timer(_sec);
 				}
-				if (!dev_mode) {
-					for (var _s = 0; _s < 4; _s++) {
-						var _st = srv.seats[_s];
-						if (!_st.is_host_seat && !_st.is_bot && _st.connected && _st.sock_id >= 0) {
-							net_send_packet(_st.sock_id, { pkt_type: PKT_TIMER, timer_sec_left: _sec });
-						}
+				for (var _s = 0; _s < 4; _s++) {
+					var _st = srv.seats[_s];
+					if (!_st.is_host_seat && !_st.is_bot && _st.connected && _st.sock_id >= 0) {
+						net_send_packet(_st.sock_id, { pkt_type: PKT_TIMER, timer_sec_left: _sec });
 					}
 				}
 			}
@@ -1169,17 +1109,6 @@ function server_build_view_for_seat(_viewer_seat) {
 }
 
 function server_broadcast_state() {
-	if (dev_mode) {
-		var _target_seat = srv.host_seat;
-		if (srv.phase == PHASE_BIDDING || srv.phase == PHASE_SEMI_TRADE || srv.phase == PHASE_SET_LIMIT || srv.phase == PHASE_PLAY) {
-			_target_seat = srv.active_seat;
-		}
-		my_seat = _target_seat;
-		var _dev_view = server_build_view_for_seat(_target_seat);
-		client_apply_state(net_deep_clone(_dev_view));
-		return;
-	}
-
 	for (var _s = 0; _s < 4; _s++) {
 		var _st = srv.seats[_s];
 		if (!_st.connected || _st.is_bot) continue;
