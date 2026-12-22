@@ -1,4 +1,4 @@
-/// @description Constants, enums/macros, and card/mode/variant display helpers (Spec v2)
+/// @description Constants, enums/macros, and card/mode/variant display helpers (v2.5 Classic 2v2)
 
 #macro GAME_PORT_DEFAULT 6510
 #macro TEAM_START_HP 10
@@ -9,29 +9,26 @@
 #macro LIMIT_MIN 8
 #macro LIMIT_MAX 20
 
-// Phases (Spec v2)
+// Phases (v2.5: 7 phases)
 #macro PHASE_MENU 0
 #macro PHASE_LOBBY 1
 #macro PHASE_BIDDING 2
-#macro PHASE_SEMI_TRADE 3
-#macro PHASE_SET_LIMIT 4
-#macro PHASE_PLAY 5
-#macro PHASE_REVEAL 6
-#macro PHASE_GAME_OVER 7
+#macro PHASE_SET_LIMIT 3
+#macro PHASE_PLAY 4
+#macro PHASE_REVEAL 5
+#macro PHASE_GAME_OVER 6
 
-// Game Modes
+// Game Modes (v2.5: Classic 2v2 Counting only)
 #macro MODE_COUNTING 0
-#macro MODE_BLUFF 1
-#macro MODE_COUNT 2
+#macro MODE_COUNT 1
 
-// Round Start Variants (v2.4: 2 Lobby variants)
+// Round Start Variants (2 Lobby variants)
 #macro START_VAR_HP_STAKE 0
 #macro START_VAR_ROTATING_CAPTAIN 1
 #macro START_VAR_COUNT 2
 
-// Card Types (77-card deck: 12 special types)
+// Card Types — Active in Classic 2v2 (66-card deck: 45 base + 21 special, 7 active types)
 #macro CARD_NORMAL 0
-#macro CARD_REVERSE 1
 #macro CARD_MULTIPLIER 2
 #macro CARD_RESET 3
 #macro CARD_HEAVY 4
@@ -39,11 +36,14 @@
 #macro CARD_UNDO 6
 #macro CARD_VIRTUAL_WEIGHT 7
 #macro CARD_SKIP 8
+#macro CARD_NULL 13
+
+// Archived Specials (disabled in Classic 2v2 v2.5, reserved for M2 Roguelike)
+#macro CARD_REVERSE 1
 #macro CARD_CLAMP 9
 #macro CARD_EMP 10
 #macro CARD_MIRROR 11
 #macro CARD_SURGE 12
-#macro CARD_NULL 13
 
 // Environmental Modifiers (6 total)
 #macro MOD_HOT_START 0
@@ -61,20 +61,18 @@
 #macro PKT_STATE "STATE"
 #macro PKT_ACTION "ACTION"
 #macro PKT_TIMER "TIMER"
-#macro PROTOCOL_VERSION 3
+#macro PROTOCOL_VERSION 4
 
 function mode_get_name(_mode_id) {
 	switch (_mode_id) {
-		case MODE_COUNTING: return "1. Gra z liczeniem";
-		case MODE_BLUFF:    return "2. Gra z blefami";
+		case MODE_COUNTING: return "Classic 2v2 (Liczenie)";
 	}
-	return "Nieznany";
+	return "Classic 2v2 (Liczenie)";
 }
 
 function mode_get_desc(_mode_id) {
 	switch (_mode_id) {
-		case MODE_COUNTING: return "Karty odkryte, trwala talia 77 (przetasowanie). Wymiana 3-etapowa (odrzut w ciemno), Deck Tracker.";
-		case MODE_BLUFF:    return "Karty zakryte, SPRAWDZAM!, trwala talia 77. Bez wymiany kart; anonimowa pula rundy.";
+		case MODE_COUNTING: return "Karty odkryte, trwala talia 66 kart (7 specjalek), Deck Tracker [Tab].";
 	}
 	return "";
 }
@@ -89,8 +87,8 @@ function start_variant_get_name(_var_id) {
 
 function start_variant_get_desc(_var_id) {
 	switch (_var_id) {
-		case START_VAR_HP_STAKE:         return "25 HP. Licytacja stawki +1..+8 HP dla przegranego rundy. Handel K-za-K.";
-		case START_VAR_ROTATING_CAPTAIN: return "Bez licytacji. Kapitan sie rotuje: handel K-za-K, limit i starter.";
+		case START_VAR_HP_STAKE:         return "25 HP. Licytacja stawki +1..+8 HP dla przegranego rundy. Zwyciezca ustala limit i startera.";
+		case START_VAR_ROTATING_CAPTAIN: return "10 HP. Bez licytacji. Kapitan rotuje co runde i ustala limit oraz startera.";
 	}
 	return "";
 }
@@ -113,6 +111,27 @@ function card_get_title(_ctype) {
 		case CARD_NULL:           return "NULL";
 	}
 	return "Karta";
+}
+
+function card_get_plate_label(_card, _mod_id) {
+	switch (_card.card_type) {
+		case CARD_NORMAL:
+			if (_card.weight == 0 && modifier_get(_mod_id).zero_override < 0) return "LIMIT +2";
+			return "";
+		case CARD_HEAVY:      return "CIEZKA +5";
+		case CARD_MULTIPLIER: return "MNOZNIK x2";
+		case CARD_REDUCE:     return "REDUKCJA";
+		case CARD_UNDO:       return "COFNIECIE";
+		case CARD_RESET:      return "POL-RESET";
+		case CARD_SKIP:       return "PRZYMUS x2";
+		case CARD_NULL:       return "NULL";
+		case CARD_REVERSE:    return "ODWROCENIE";
+		case CARD_CLAMP:      return "ZACISK -2";
+		case CARD_EMP:        return "TLUMIK EMP";
+		case CARD_MIRROR:     return "LUSTRO";
+		case CARD_SURGE:      return "PRZEPIECIE";
+	}
+	return "";
 }
 
 function card_get_short_code(_ctype) {
@@ -195,7 +214,7 @@ function card_get_tooltip(_card, _mod_id, _rolled_weight = undefined) {
 			}
 			return "Przepiecie 50/50 (baza: " + _wtxt + "): przy zagraniu losuje -2 lub +3 (Zwarcie: -2 -> +2).";
 		case CARD_NULL:
-			return "NULL (" + _wtxt + " pkt): neutralna karta jak stare 0 -- praktycznie pomija Twoja ture bez zmiany limitu.";
+			return "NULL (" + _wtxt + " pkt): neutralna karta -- bezpiecznie oddaje ture bez zmiany limitu.";
 	}
 	return "";
 }

@@ -20,20 +20,15 @@ function discord_unix_now() {
 }
 
 function discord_mode_label(_mode_id) {
-	switch (_mode_id) {
-		case MODE_COUNTING: return "Liczenie";
-		case MODE_BLUFF:    return "Blefy";
-	}
-	return "Liczenie";
+	return "Classic 2v2";
 }
 
 function discord_phase_label(_phase) {
 	switch (_phase) {
 		case PHASE_BIDDING:    return "Licytacja";
-		case PHASE_SEMI_TRADE: return "Wymiana";
 		case PHASE_SET_LIMIT:  return "Ustalanie limitu";
 		case PHASE_PLAY:       return "Zagrywanie";
-		case PHASE_REVEAL:     return "Odsłonięcie";
+		case PHASE_REVEAL:     return "Podsumowanie";
 	}
 	return "";
 }
@@ -93,7 +88,7 @@ function discord_build_activity(_now_unix) {
 			details: "W menu głównym",
 			assets: {
 				large_image: DISCORD_ASSET_LOGO,
-				large_text: "CardBuster — Karcianka 2v2"
+				large_text: "Cardbuster — Classic 2v2"
 			},
 			timestamps: {
 				start: int64(discord_session_start)
@@ -105,7 +100,7 @@ function discord_build_activity(_now_unix) {
 	var _mode_lbl = discord_mode_label(_st.mode_id);
 	var _variant_lbl = start_variant_get_name(_st.start_variant);
 	var _players = int64(discord_count_players(_st));
-	var _mode_icon = (_st.mode_id == MODE_BLUFF) ? DISCORD_ASSET_BLUFF : DISCORD_ASSET_COUNTING;
+	var _mode_icon = DISCORD_ASSET_COUNTING;
 
 	if (_bucket == 1) {
 		return {
@@ -113,7 +108,7 @@ function discord_build_activity(_now_unix) {
 			state: "Oczekiwanie na graczy",
 			assets: {
 				large_image: DISCORD_ASSET_LOGO,
-				large_text: "CardBuster — Karcianka 2v2",
+				large_text: "Cardbuster — Classic 2v2",
 				small_image: DISCORD_ASSET_LOBBY,
 				small_text: _variant_lbl
 			},

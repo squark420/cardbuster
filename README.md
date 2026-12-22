@@ -1,6 +1,10 @@
-# Cardbuster (Karcianka 2v2)
+# Cardbuster (Classic 2v2 — v2.5 / M1)
 
-Taktyczna gra karciana 2v2 w 2D (GameMaker LTS 2026) oparta na blefie, zarządzaniu ryzykiem, talii **77 kart** (12 typów kart specjalnych) i wspólnej puli życia drużyny.
+Taktyczna gra karciana na deterministycznym silniku stosu push-your-luck (GameMaker LTS 2026).
+
+Po audycie i iteracji **v2.5 (Milestone 1)** projekt działa dwutorowo:
+- **Classic 2v2 (Liczenie):** oczyszczony, zamrożony tryb 2v2 dla znajomych na talii **66 kart** (45 bazowych + 21 specjalnych, **7 aktywnych typów**), bez trybu blefu i bez handlu `K-za-K`, z krótkimi timerami blitz (`Wyłączony / 5s / 10s`), podpisami na dolnych banerach kart i naprawionym limitem stawki HP (`min(8, HP_A, HP_B)`).
+- **Solo Roguelike Deckbuilder (planowany tor M2–M3):** stoły FFA z eliminacjami o żetony (*Chips*) -> pojedynki 1v1 z Bossami, budowanie talii i relikty modyfikujące stos.
 
 ## Uruchomienie
 
@@ -11,41 +15,27 @@ Taktyczna gra karciana 2v2 w 2D (GameMaker LTS 2026) oparta na blefie, zarządza
      ```
   2. Otwórz `Karcianka.yyp` w GameMaker LTS 2026 i uruchom (`F5`).
   3. Przy kolejnych aktualizacjach wykonaj `git pull` w folderze projektu.
-- **Gotowy `.exe`:** w tym commicie nie ma pliku wykonywalnego (wymaga ręcznego eksportu z GameMaker IDE: `Build -> Create Executable` na koncie z licencją eksportu Windows).
+- **Eksport standalone `.exe`:** świadomie odłożony do M3 (po aktywacji licencji eksportu/Steam).
 
-## Tryby i sterowanie
+## Tryby, talia i sterowanie
 
-- **Menu:** `GRAJ SOLO` (sojusznik `Bot_Tactical` vs 2 Safe Boty), `HOSTUJ MECZ` (TCP `6510`), `DOLACZ DO HOSTA` (LAN / Hamachi).
-- **W lobby:** wybór trybu (`Gra z liczeniem` / `Gra z blefami`), wariantu startu (`Stawka HP 25 HP` / `Rotacyjny Kapitan 10 HP`), timera oraz przycisk `DUO (vs 2 SAFE)` / `SOLO`.
-- **Skróty:** `1–6` zagraj/wybierz kartę, `Spacja` gotowy (kolejna runda / rewanż), `Tab` Deck Tracker (`Gra z liczeniem`) / anonimowa pula `Karty w rundzie` (`Gra z blefami`), `H` ściąga zasad i obrażeń, `M` wyciszenie, `N` następny utwór, `F11` / `Alt+Enter` Borderless Fullscreen, `ESC` menu pauzy i audio.
+- **Menu:** `GRAJ SOLO` (sojusznik `Bot_Tactical` vs 2 Safe Boty), `MULTIPLAYER` (TCP `6510`, LAN / Hamachi / Radmin VPN), `USTAWIENIA`, `WYJSCIE`.
+- **W lobby:** tryb **`Classic 2v2 (Liczenie)`**, 2 warianty startu (`Stawka HP 25 HP` / `Rotacyjny Kapitan 10 HP`), timer tury (**`Wyłączony / 5s / 10s`**), zarządzanie botami per slot (`+ BOT`, `BOT: SAFE` / `BOT: TAC`, `USUN`).
+- **Talia 66 kart (Continuous Shoe):**
+  - 45 bazowych (`[0×6, 1×10, 2×10, 3×10, 4×9]`, gdzie `0` daje `LIMIT +2` poza *Ciężkimi Zerami*),
+  - 21 specjalnych (7 typów): `Ciezka +5`, `Mnoznik x2`, `Redukcja -1`, `Cofniecie`, `Pol-Reset`, `Przymus x2`, `NULL`.
+  - *(5 kart: `Zacisk -2`, `Lustro`, `EMP`, `Odwrocenie`, `Przepiecie` wyłączono z Classic 2v2 i zachowano w archiwum pod M2 Roguelike.)*
+- **Skróty:** `1–6` zagraj kartę, `Spacja` gotowy (następna runda / rewanż), `Tab` Deck Tracker, `L` historia akcji, `H` ściąga zasad, `M` wyciszenie, `N` następny utwór, `F11` / `Alt+Enter` Borderless Fullscreen, `ESC` pauza i audio.
 
-## Mechaniki rozgrywki
+## Uwagi techniczne (v2.5)
 
-- **Trwała talia 77 kart (Continuous Shoe) i przetasowanie:**
-  - Talia 77 kart utrzymuje się między rundami (`Talia: X | Odrzucone: Y`). Na początku kolejnej rundy karty z rąk i ze stołu trafiają na stos odrzucony (`discard_pile`), a kolejne rozdania dobierane są z bieżącej talii (`draw_pile`).
-  - Gdy `draw_pile` się wyczerpie, stos odrzucony zostaje automatycznie przetasowany z powrotem do talii (nowy cykl talii). Jeśli w skrajnym przypadku podczas `TOPDECK` zarówno `draw_pile`, jak i `discard_pile` są puste, runda kończy się bazową karą **2 HP** (plus aktywne modyfikatory i stawka rundy).
-  - W trybie **Gra z liczeniem** (`MODE_COUNTING`) Deck Tracker oraz obliczenia `% na Bust` odejmują karty odrzucone w bieżącym cyklu aż do momentu przetasowania.
-- **Tryb Blefu (`MODE_BLUFF`):**
-  - Całkowicie pomija fazę wymiany kart (`PHASE_SEMI_TRADE`) — po licytacji (lub starcie z Rotacyjnym Kapitanem, z zachowaniem wylicytowanej stawki HP) gra przechodzi od razu do ustawiania limitu.
-  - Pod klawiszem `Tab` (oraz przyciskiem `Karty w rundzie [Tab]` na górnym pasku HUD) dostępny jest anonimowy podgląd wszystkich kart rozdanych 4 graczom w bieżącej rundzie — posortowana i pogrupowana pula samych `{ card_type, weight }` bez właścicieli i `uid`.
-- **3-etapowa wymiana K-za-K (`MODE_COUNTING`):**
-  - **Etap 0 (Kapitan):** wybiera od `1` do `max_k` kart do wymiany (`TRADE_OFFER`) albo `0` kart, aby pominąć wymianę.
-  - **Etap 1 (Partner — decyzja w ciemno):** partner widzi wyłącznie liczbę oferowanych kart (`trade_count`), bez podglądu ich treści (`trade_incoming_cards` pozostaje puste po stronie serwera). Może odrzucić ofertę w ciemno (`TRADE_REJECT`, karty wracają do kapitana) lub zaakceptować zobowiązanie (`TRADE_ACCEPT_OPEN`).
-  - **Etap 2 (Partner — podgląd i zwrot):** dopiero po akceptacji partner ogląda odkryte karty z oferty i wybiera dokładnie `K` kart zwrotnych ze swojej ręki (`TRADE_ACCEPT`).
-- **Spójność `Lustro` (`CARD_MIRROR`) po `Cofnięcie` (`CARD_UNDO`):**
-  - `Lustro` kopiuje deltę punktową ostatniej faktycznej aktywnej karty na stosie, pomijając wirtualny węzeł wagi pozostawiony przez `Cofnięcie` (`CARD_VIRTUAL_WEIGHT`). Na starcie stosu lub bezpośrednio po `Pół-Reset` (`CARD_RESET`) `Lustro` kopiuje wartość `0`.
+- **Protokół sieciowy (`PROTOCOL_VERSION 4`):** autorytatywny listen-server TCP `6510`, lekkie pakiety `PKT_TIMER` i optymalizacja `server_broadcast_state()` (pojedynczy `net_deep_clone` tylko dla hosta).
+- **Rozdział Input / Render:** wejście i obsługa akcji działają w `scr_ui_input.gml` (`Step_0.gml`), natomiast `scr_ui_render_and_input.gml` (`Draw_64.gml`) odpowiada wyłącznie za renderowanie i rejestrowanie prostokątów aktywnej warstwy.
+- **Zapora Windows (Host przez Hamachi):**
+  ```powershell
+  New-NetFirewallRule -DisplayName "Karcianka 2v2 TCP 6510" -Direction Inbound -Protocol TCP -LocalPort 6510 -Action Allow -Profile Any
+  ```
 
-## Uwagi techniczne
+## Grafiki kart (`datafiles/cards/`)
 
-- **Protokół sieciowy (`PROTOCOL_VERSION 3`):** klient wysyła wersję protokołu w `PKT_HELLO`, a serwer weryfikuje zgodność przed przydzieleniem miejsca (w razie niezgodności zwraca `PKT_REJECT`).
-- **Synchronizacja timera (`PKT_TIMER`) i `delta_time`:** odliczanie timera tury oraz opóźnienia botów opierają się na `delta_time` (niezależnie od FPS), a co-sekundowe tyknięcia sieciowe korzystają z lekkiego pakietu `PKT_TIMER` zamiast ponownego rozsyłania pełnego stanu gry (`PKT_STATE`).
-
-## Zapora Windows (Host przez Hamachi)
-
-```powershell
-New-NetFirewallRule -DisplayName "Karcianka 2v2 TCP 6510" -Direction Inbound -Protocol TCP -LocalPort 6510 -Action Allow -Profile Any
-```
-
-## Grafiki kart (opcjonalnie)
-
-Własne PNG (`192×272` px) można wrzucać do `datafiles/cards/` — lista 14 nazw plików znajduje się w `datafiles/cards/README_KARTY.txt`.
+14 plików PNG (`384×544` RGBA) ładowanych automatycznie przy starcie gry, z dynamicznym podpisem rysowanym w dolnym banerze karty. W v2.5 poprawiono `card_skip.png` (2 czerwone karty + `>>` zamiast mylącego `×2`).

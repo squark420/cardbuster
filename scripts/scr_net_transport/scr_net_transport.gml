@@ -25,7 +25,6 @@ function net_init() {
 	is_host = false;
 	is_connected = false;
 	local_prev_seat = -1;
-	local_prev_trade_stage = -1;
 	net_server_sock = -1;
 	net_client_sock = -1;
 	net_pending_sockets = [];
@@ -65,7 +64,6 @@ function net_close_all() {
 	is_host = false;
 	is_connected = false;
 	local_prev_seat = -1;
-	local_prev_trade_stage = -1;
 	my_seat = -1;
 	client_state = undefined;
 	esc_menu_open = false;
@@ -77,11 +75,12 @@ function net_close_all() {
 	ui_history_open = false;
 	ui_menu_modal = "";
 	ui_help_tab = 0;
-	ui_mc_cache = undefined;
 	ui_tracker_cache = undefined;
-	ui_hand_strength_cache = undefined;
-	ui_hover_bust_cache = undefined;
-	ui_hover_bust_uid = -1;
+	ui_hover_preview_cache = undefined;
+	ui_hover_preview_uid = -1;
+	ui_btn_rects = [];
+	ui_slider_rects = [];
+	ui_input_rects = [];
 	if (variable_instance_exists(id, "anim_hand_map")) {
 		anim_reset_match();
 	}
@@ -254,44 +253,29 @@ function client_apply_state(_state) {
 	}
 	var _phase_changed = variable_struct_exists(_state, "phase") && (_state.phase != local_prev_phase);
 	var _seat_changed = variable_struct_exists(_state, "your_seat") && (_state.your_seat != local_prev_seat);
-	var _prev_trade_stage = variable_instance_exists(id, "local_prev_trade_stage") ? local_prev_trade_stage : -1;
-	var _trade_stage_changed = variable_struct_exists(_state, "trade_stage") && (_state.trade_stage != _prev_trade_stage);
 	var _mid = variable_struct_exists(_state, "mod_id") ? _state.mod_id : MOD_HOT_START;
 	var _min_lim = modifier_get_min_limit(_mid);
 	var _max_lim = modifier_get_max_limit(_mid);
 
-	var _my_hp_bid = (variable_struct_exists(_state, "team_hp") && variable_struct_exists(_state, "your_seat") && _state.your_seat >= 0)
-		? max(0, _state.team_hp[seat_get_team(_state.your_seat)]) : 25;
+	var _max_stake = variable_struct_exists(_state, "max_stake") ? max(1, _state.max_stake) : STAKE_MAX;
 
 	if (_phase_changed || _seat_changed) {
-		ui_selected_uids = [];
 		ui_starter_choice = 0;
 		var _cb = variable_struct_exists(_state, "current_bid") ? _state.current_bid : 0;
-		ui_bid_input = clamp(_cb + 1, min(1, _my_hp_bid), max(1, _my_hp_bid));
+		ui_bid_input = clamp(_cb + 1, 1, _max_stake);
 		ui_limit_input = clamp(14, _min_lim, _max_lim);
 		if (variable_struct_exists(_state, "phase")) local_prev_phase = _state.phase;
 		if (variable_struct_exists(_state, "your_seat")) local_prev_seat = _state.your_seat;
 	} else if (variable_struct_exists(_state, "phase") && _state.phase == PHASE_BIDDING) {
-		ui_bid_input = clamp(ui_bid_input, min(_state.current_bid + 1, max(1, _my_hp_bid)), max(1, _my_hp_bid));
-	}
-	if (_trade_stage_changed) {
-		ui_selected_uids = [];
-		local_prev_trade_stage = _state.trade_stage;
+		ui_bid_input = clamp(ui_bid_input, min(_state.current_bid + 1, _max_stake), _max_stake);
 	}
 
-	// Recompute tactical HUD caches ONCE per state update (never in Step/Draw)
-	// v2.2: Bluff MC estimator disabled; Hand Strength computed before bidding/trade/limit; Counting Bust% kept.
-	ui_hover_bust_uid = -1;
-	ui_hover_bust_cache = undefined;
-	ui_mc_cache = undefined;
-	if (variable_struct_exists(_state, "phase") && _state.phase == PHASE_PLAY) {
-		ui_hand_strength_cache = undefined;
-		ui_tracker_cache = (_state.mode_id == MODE_COUNTING) ? tactical_build_deck_tracker(_state) : undefined;
-	} else if (variable_struct_exists(_state, "phase") && _state.phase >= PHASE_BIDDING && _state.phase <= PHASE_SET_LIMIT) {
-		ui_hand_strength_cache = tactical_eval_hand_strength(_state.my_hand, _mid);
-		ui_tracker_cache = (_state.mode_id == MODE_COUNTING) ? tactical_build_deck_tracker(_state) : undefined;
+	// Recompute Deck Tracker cache ONCE per state update (never in Step/Draw)
+	ui_hover_preview_uid = -1;
+	ui_hover_preview_cache = undefined;
+	if (variable_struct_exists(_state, "phase") && _state.phase >= PHASE_BIDDING && _state.phase <= PHASE_PLAY) {
+		ui_tracker_cache = tactical_build_deck_tracker(_state);
 	} else {
-		ui_hand_strength_cache = undefined;
 		ui_tracker_cache = undefined;
 	}
 

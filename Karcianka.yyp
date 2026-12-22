@@ -58,6 +58,7 @@
     {"id":{"name":"scr_modifiers","path":"scripts/scr_modifiers/scr_modifiers.yy",},},
     {"id":{"name":"scr_net_transport","path":"scripts/scr_net_transport/scr_net_transport.yy",},},
     {"id":{"name":"scr_server_logic","path":"scripts/scr_server_logic/scr_server_logic.yy",},},
+    {"id":{"name":"scr_ui_input","path":"scripts/scr_ui_input/scr_ui_input.yy",},},
     {"id":{"name":"scr_ui_render_and_input","path":"scripts/scr_ui_render_and_input/scr_ui_render_and_input.yy",},},
     {"id":{"name":"scr_vfx_and_anim","path":"scripts/scr_vfx_and_anim/scr_vfx_and_anim.yy",},},
     {"id":{"name":"snd_amb_tension_loop","path":"sounds/snd_amb_tension_loop/snd_amb_tension_loop.yy",},},

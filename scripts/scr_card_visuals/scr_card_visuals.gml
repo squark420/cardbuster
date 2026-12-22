@@ -1,4 +1,4 @@
-/// @description Card visual renderer — OLED Cyber-Noir (Figma-aligned: uniform top-left weight badge, center numeral on card_normal, zero bottom nameplate text)
+/// @description Card visual renderer — OLED Cyber-Noir (top-left weight badge, center numeral on card_normal, bottom nameplate text on specials & Zero)
 
 function card_visuals_cleanup() {
 	if (variable_global_exists("card_dynamic_sprites") && is_array(global.card_dynamic_sprites)) {
@@ -100,19 +100,20 @@ function card_get_sprite(_ctype) {
 
 function card_get_accent_color(_ctype) {
 	switch (_ctype) {
-		case CARD_NORMAL:     return make_color_rgb(26, 200, 237);  // #1AC8ED
-		case CARD_REVERSE:    return make_color_rgb(26, 200, 237);  // #1AC8ED
-		case CARD_MULTIPLIER: return make_color_rgb(203, 72, 183);  // #CB48B7
-		case CARD_RESET:      return make_color_rgb(203, 72, 183);  // #CB48B7
-		case CARD_HEAVY:      return make_color_rgb(196, 40, 71);   // #C42847
-		case CARD_REDUCE:     return make_color_rgb(112, 248, 186); // #70F8BA
-		case CARD_UNDO:       return make_color_rgb(240, 150, 72);  // warm amber-orange
-		case CARD_SKIP:       return make_color_rgb(196, 40, 71);   // #C42847
-		case CARD_CLAMP:      return make_color_rgb(203, 72, 183);  // #CB48B7
-		case CARD_EMP:        return make_color_rgb(203, 72, 183);  // #CB48B7
-		case CARD_MIRROR:     return make_color_rgb(140, 152, 173); // #8C98AD
-		case CARD_SURGE:      return make_color_rgb(203, 72, 183);  // #CB48B7
-		case CARD_NULL:       return make_color_rgb(140, 152, 173); // #8C98AD
+		case CARD_NORMAL:     return make_color_rgb(26, 200, 237);  // cyan
+		case CARD_HEAVY:      return make_color_rgb(240, 134, 52);  // fiery orange-amber (anvil PNG)
+		case CARD_MULTIPLIER: return make_color_rgb(218, 72, 188);  // hot magenta (prism PNG)
+		case CARD_REDUCE:     return make_color_rgb(82, 206, 245);  // ice-cyan (valve PNG)
+		case CARD_UNDO:       return make_color_rgb(78, 238, 196);  // turquoise-mint (hourglass PNG)
+		case CARD_RESET:      return make_color_rgb(88, 232, 128);  // emerald-green (split-orb PNG)
+		case CARD_SKIP:       return make_color_rgb(214, 48, 72);   // crimson-red (forced-play PNG)
+		case CARD_NULL:       return make_color_rgb(148, 162, 184); // silver-slate (void PNG)
+		// Archived specials (M2 Roguelike reserve)
+		case CARD_REVERSE:    return make_color_rgb(238, 184, 64);  // gold
+		case CARD_CLAMP:      return make_color_rgb(224, 116, 56);  // amber
+		case CARD_EMP:        return make_color_rgb(168, 88, 240);  // violet
+		case CARD_MIRROR:     return make_color_rgb(175, 195, 218); // silver
+		case CARD_SURGE:      return make_color_rgb(235, 145, 65);  // cyan-orange
 	}
 	return make_color_rgb(140, 152, 173);
 }
@@ -335,7 +336,7 @@ function draw_card_face_ex(_cx, _cy, _w, _h, _card, _mod_id, _selected, _hovered
 		draw_roundrect_ext(_x1, _y1, _x2, _y2, _rr, _rr, true);
 	}
 
-	// Highlight borders ONLY for selected / hovered / own_peek (NO 1px ugly frame on normal cards!)
+	// Highlight borders ONLY for selected / hovered (NO 1px ugly frame on normal cards!)
 	if (_selected) {
 		var _pulse = 0.5 + 0.5 * sin(current_time * 0.009);
 		var _pcol = merge_color(make_color_rgb(26, 200, 237), make_color_rgb(112, 248, 186), _pulse);
@@ -348,9 +349,6 @@ function draw_card_face_ex(_cx, _cy, _w, _h, _card, _mod_id, _selected, _hovered
 		draw_set_color(make_color_rgb(26, 200, 237));
 		draw_roundrect_ext(_x1, _y1, _x2, _y2, _rr, _rr, true);
 		draw_roundrect_ext(_x1 - 1, _y1 - 1, _x2 + 1, _y2 + 1, _rr + 1, _rr + 1, true);
-	} else if (_own_peek) {
-		draw_set_color(make_color_rgb(26, 200, 237));
-		draw_roundrect_ext(_x1, _y1, _x2, _y2, _rr, _rr, true);
 	}
 
 	if (!_hide_badges) {
@@ -386,19 +384,29 @@ function draw_card_face_ex(_cx, _cy, _w, _h, _card, _mod_id, _selected, _hovered
 		draw_set_color(_badge_fg);
 		ui_text((_bx1 + _bx2) * 0.5, (_by1 + _by2) * 0.5, _wtxt);
 
-		if (_own_peek) {
-			var _tx2 = _x2 - 5;
-			var _tx1 = _tx2 - 22;
-			draw_set_alpha(0.94 * _alpha);
-			draw_set_color(make_color_rgb(8, 28, 40));
-			card_draw_chamfer_poly(_tx1, _by1, _tx2, _by1 + 17, 3, false);
-			draw_set_color(make_color_rgb(26, 200, 237));
-			card_draw_chamfer_poly(_tx1, _by1, _tx2, _by1 + 17, 3, true);
-			draw_set_alpha(_alpha);
-			draw_set_font(ui_font_xs);
-			draw_set_halign(fa_center);
-			draw_set_valign(fa_middle);
-			ui_text((_tx1 + _tx2) * 0.5, _by1 + 8.5, "TY");
+		// Bottom nameplate text inside dark framed plate of PNG (0.844..0.926 height band)
+		if (!_undone && !_suppressed) {
+			var _plate = card_get_plate_label(_card, _mod_id);
+			if (_plate != "") {
+				var _py = _h * 0.373;
+				if (_spr == -1) {
+					draw_set_alpha(0.88 * _alpha);
+					draw_set_color(make_color_rgb(6, 9, 15));
+					card_draw_chamfer_poly(-_w * 0.38, _py - 7, _w * 0.38, _py + 7, 3, false);
+					draw_set_alpha(_alpha);
+				}
+				draw_set_font(ui_font_xs);
+				draw_set_halign(fa_center);
+				draw_set_valign(fa_middle);
+				var _max_pw = _w * 0.52;
+				var _psc = min(1.0, max(0.45, _max_pw / max(1, ui_str_w(_plate))));
+				draw_set_alpha(0.85 * _alpha);
+				draw_set_color(c_black);
+				ui_text_sc(0, _py + 1, _plate, _psc, _psc, 0);
+				draw_set_alpha(_alpha);
+				draw_set_color(merge_color(_acc, make_color_rgb(242, 246, 252), 0.55));
+				ui_text_sc(0, _py, _plate, _psc, _psc, 0);
+			}
 		}
 	}
 

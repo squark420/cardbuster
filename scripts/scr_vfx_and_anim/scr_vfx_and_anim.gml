@@ -187,22 +187,11 @@ function anim_reset_match() {
 
 	undo_suction_parts = [];
 
-	sprawdzam_intro_timer = 0;
-	sprawdzam_intro_max = 34;
-
 	bust_vignette_alpha = 0;
 
 	reveal_active = false;
-	reveal_is_sequential = false;
-	reveal_step_banks = [0];
 	reveal_shown_bank = 0;
 	reveal_bank_pop = 1.0;
-	reveal_card_prog = [];
-	reveal_card_mid_done = [];
-	reveal_card_undo_shrink = [];
-	reveal_next_idx = 0;
-	reveal_delay_frames = 0;
-	reveal_mult_active = false;
 	reveal_finale_done = false;
 	reveal_pending_state = undefined;
 
@@ -350,15 +339,7 @@ function anim_trigger_special_fx(_ctype, _cx, _cy, _turn_dir, _play_idx, _is_rev
 		case CARD_UNDO:
 			anim_spawn_undo_suction(_cx, _cy);
 			if (_is_reveal_modal) {
-				if (_play_idx > 0 && client_state != undefined && client_state.last_reveal != undefined) {
-					var _rplays = client_state.last_reveal.plays;
-					for (var _u = _play_idx - 1; _u >= 0; _u--) {
-						if (_rplays[_u].undone && _u < array_length(reveal_card_undo_shrink) && reveal_card_undo_shrink[_u] == 0) {
-							reveal_card_undo_shrink[_u] = 1.0;
-							break;
-						}
-					}
-				}
+				// Reveal is shown instantly face-up in Classic 2v2
 			} else if (_play_idx > 0 && client_state != undefined) {
 				var _tplays = client_state.table_plays;
 				for (var _u = min(_play_idx - 1, array_length(_tplays) - 1); _u >= 0; _u--) {
@@ -441,7 +422,7 @@ function anim_trigger_round_finale(_st) {
 
 	var _rev = _st.last_reveal;
 	var _eff_lim = variable_struct_exists(_rev, "effective_limit") ? _rev.effective_limit : _rev.round_limit;
-	var _is_bust = (!_rev.is_false_check && _rev.final_bank > _eff_lim);
+	var _is_bust = (_rev.final_bank > _eff_lim);
 	var _my_team = seat_get_team(_st.your_seat);
 	var _won_round = (_rev.losing_team != _my_team);
 	if (_st.phase == PHASE_GAME_OVER) {
@@ -453,14 +434,14 @@ function anim_trigger_round_finale(_st) {
 		part_particles_create(ps_gui_over, _tc_fin.cx, _tc_fin.cy, pt_bust_spark, 45);
 		sfx_bust_explosion();
 	} else {
-		sfx_round_result(_won_round, _rev.is_false_check);
+		sfx_round_result(_won_round, false);
 	}
 
 	// Team HP damage flash + lerp + floater
 	var _lt = _rev.losing_team;
 	var _dmg = _rev.total_dmg;
 	if (_lt >= 0 && _lt <= 1 && _dmg > 0) {
-		sfx_hp_damage(_dmg, (_st.phase == PHASE_GAME_OVER) ? 10 : ((_is_bust || _rev.is_false_check) ? 6 : 2));
+		sfx_hp_damage(_dmg, (_st.phase == PHASE_GAME_OVER) ? 10 : (_is_bust ? 6 : 2));
 		ui_hp_target[_lt] = _st.team_hp[_lt];
 		ui_hp_white_flash[_lt] = 1.0;
 		var _hpos = ui_get_hp_floater_pos(_lt);
@@ -486,10 +467,11 @@ function anim_has_active_table_flights() {
 
 function anim_on_timer_tick(_sec) {
 	if (client_state != undefined && client_state.turn_timer_sec > 0 && !client_state.match_paused && client_state.phase >= PHASE_BIDDING && client_state.phase <= PHASE_PLAY) {
-		if (_sec <= 5 && _sec >= 1 && _sec != sfx_last_timer_tick) {
+		var _warn_max = (client_state.turn_timer_sec <= 5) ? 3 : 5;
+		if (_sec <= _warn_max && _sec >= 1 && _sec != sfx_last_timer_tick) {
 			sfx_last_timer_tick = _sec;
 			sfx_timer_tick(_sec);
-		} else if (_sec > 5) {
+		} else if (_sec > _warn_max) {
 			sfx_last_timer_tick = -1;
 		}
 	} else {
@@ -551,10 +533,7 @@ function anim_on_state_received(_prev, _next) {
 		table_card_squash = [];
 		table_card_undo_shrink = [];
 		reveal_active = false;
-		reveal_is_sequential = false;
-		reveal_mult_active = false;
 		reveal_finale_done = false;
-		sprawdzam_intro_timer = 0;
 		bank_risk_lerp = 0.0;
 		sfx_last_timer_tick = -1;
 		ui_hp_lerp = [_next.team_hp[0], _next.team_hp[1]];
@@ -597,7 +576,7 @@ function anim_on_state_received(_prev, _next) {
 	// Check local player's turn start (Trigger 1.3)
 	var _my_turn_now = false;
 	if (!_next.match_paused) {
-		if (_next.phase == PHASE_BIDDING || _next.phase == PHASE_SEMI_TRADE || _next.phase == PHASE_SET_LIMIT || _next.phase == PHASE_PLAY) {
+		if (_next.phase == PHASE_BIDDING || _next.phase == PHASE_SET_LIMIT || _next.phase == PHASE_PLAY) {
 			_my_turn_now = (_next.active_seat == _next.your_seat);
 		}
 	}
@@ -607,25 +586,6 @@ function anim_on_state_received(_prev, _next) {
 	}
 	prev_my_active_turn = _my_turn_now;
 	prev_active_seat = _next.active_seat;
-
-	// Trigger 2.4: Semi-open trade flight between partners (two opposite arcs crossing in center)
-	if (_prev != undefined && _prev.phase == PHASE_SEMI_TRADE && _prev.trade_stage == 2 && _next.phase == PHASE_SET_LIMIT) {
-		var _win_seat = _prev.bid_winner;
-		var _part_seat = (_win_seat + 2) mod 4;
-		var _p_win = anim_get_seat_pos(_win_seat, _next.your_seat);
-		var _p_par = anim_get_seat_pos(_part_seat, _next.your_seat);
-		sfx_trade_whoosh();
-		array_push(flying_cards, {
-			fx_kind: "trade", sx: _p_win.px, sy: _p_win.py, tx: _p_par.px, ty: _p_par.py,
-			arc_h: 95, prog: 0, dur: 26, delay: 0, start_ang: -14, end_ang: 14,
-			fade_out: false, show_back: true, card_data: undefined, rolled_w: 0, table_idx: -1, turn_dir: 1, is_topdeck: false, seat_pan: 0, suppressed: false
-		});
-		array_push(flying_cards, {
-			fx_kind: "trade", sx: _p_par.px, sy: _p_par.py, tx: _p_win.px, ty: _p_win.py,
-			arc_h: -95, prog: 0, dur: 26, delay: 0, start_ang: 14, end_ang: -14,
-			fade_out: false, show_back: true, card_data: undefined, rolled_w: 0, table_idx: -1, turn_dir: 1, is_topdeck: false, seat_pan: 0, suppressed: false
-		});
-	}
 
 	// Trigger 2.1 & 2.2: New played card(s) on the table
 	var _prev_tlen = (_prev != undefined && _prev.round_number == _next.round_number) ? array_length(_prev.table_plays) : 0;
@@ -703,8 +663,7 @@ function anim_on_state_received(_prev, _next) {
 		}
 	}
 
-	// Trigger 4.2 & 4.3: Entering Reveal or Game Over
-	var _was_play = (_prev != undefined && _prev.phase == PHASE_PLAY);
+	// Trigger 4.2 & 4.3: Entering Reveal or Game Over (Classic 2v2 face-up summary)
 	var _is_rev = (_next.phase == PHASE_REVEAL || _next.phase == PHASE_GAME_OVER);
 	if (_is_rev && !reveal_active && _next.last_reveal != undefined) {
 		reveal_active = true;
@@ -712,47 +671,10 @@ function anim_on_state_received(_prev, _next) {
 		reveal_pending_state = _next;
 
 		var _rev = _next.last_reveal;
-		var _rplays = _rev.plays;
-		var _pn = array_length(_rplays);
-		var _mdef = modifier_get(_next.mod_id);
-		reveal_step_banks = [_mdef.start_bank];
-		var _prefix = [];
-		for (var _i = 0; _i < _pn; _i++) {
-			array_push(_prefix, _rplays[_i]);
-			var _peval = stack_evaluate(_prefix, _next.mod_id, _rev.round_limit);
-			array_push(reveal_step_banks, _peval.bank);
-		}
-
-		reveal_is_sequential = (_next.mode_id != MODE_COUNTING && _pn > 0);
-		if (reveal_is_sequential) {
-			reveal_shown_bank = reveal_step_banks[0];
-			reveal_bank_pop = 1.0;
-			reveal_card_prog = array_create(_pn, 0);
-			reveal_card_mid_done = array_create(_pn, false);
-			reveal_card_undo_shrink = array_create(_pn, 0);
-			reveal_next_idx = 0;
-			reveal_delay_frames = 10;
-			reveal_mult_active = false;
-
-			// Trigger 4.2: SPRAWDZAM! freeze-frame + intro banner in Mode 3
-			if (_was_play && _next.mode_id == MODE_BLUFF && _rev.reason != "PRZEKROCZONO LIMIT!") {
-				freeze_frames = 9; // 0.15 s at 60 FPS
-				sprawdzam_intro_timer = sprawdzam_intro_max;
-				sfx_sprawdzam();
-			}
-		} else {
-			// Mode 1: cards were already face-up
-			reveal_shown_bank = _rev.final_bank;
-			reveal_bank_pop = 1.0;
-			reveal_card_prog = array_create(_pn, 1);
-			reveal_card_mid_done = array_create(_pn, true);
-			reveal_card_undo_shrink = array_create(_pn, 0);
-			reveal_next_idx = _pn;
-			reveal_delay_frames = 0;
-			reveal_mult_active = false;
-			if (!anim_has_active_table_flights()) {
-				anim_trigger_round_finale(_next);
-			}
+		reveal_shown_bank = _rev.final_bank;
+		reveal_bank_pop = 1.0;
+		if (!anim_has_active_table_flights()) {
+			anim_trigger_round_finale(_next);
 		}
 	}
 }
@@ -772,7 +694,7 @@ function anim_step() {
 
 	// Dynamic music ducking, LPF2 cutoff, state & tension layer
 	var _is_paused_ui = esc_menu_open || (variable_instance_exists(id, "ui_menu_modal") && ui_menu_modal != "");
-	var _is_reveal_tense = (sprawdzam_intro_timer > 0) || (reveal_active && !reveal_finale_done);
+	var _is_reveal_tense = (reveal_active && !reveal_finale_done);
 	var _in_active_play = (is_connected && client_state != undefined && client_state.phase >= PHASE_BIDDING && client_state.phase <= PHASE_REVEAL);
 	audio_set_music_duck(_is_reveal_tense ? 0.50 : 1.0);
 	audio_set_music_lpf(_is_paused_ui ? 850.0 : (_is_reveal_tense ? 1400.0 : 20000.0));
@@ -848,12 +770,6 @@ function anim_step() {
 			if (table_card_undo_shrink[_k] <= 0.02) table_card_undo_shrink[_k] = -1;
 		}
 	}
-	for (var _rk = 0; _rk < array_length(reveal_card_undo_shrink); _rk++) {
-		if (reveal_card_undo_shrink[_rk] > 0) {
-			reveal_card_undo_shrink[_rk] -= (1 / 14);
-			if (reveal_card_undo_shrink[_rk] <= 0.02) reveal_card_undo_shrink[_rk] = -1;
-		}
-	}
 
 	// Update flying cards
 	for (var _i = array_length(flying_cards) - 1; _i >= 0; _i--) {
@@ -919,69 +835,15 @@ function anim_step() {
 	// Trigger 3.2: Continuous gold motes while Multiplier (x2) is active
 	if (client_state != undefined) {
 		var _mult_on_table = (client_state.phase == PHASE_PLAY && client_state.bank_visible && client_state.next_mult > 1);
-		var _mult_in_reveal = (reveal_active && reveal_is_sequential && reveal_mult_active && !reveal_finale_done);
 		if (_mult_on_table && (current_time mod 3 == 0)) {
 			var _ar_m = ui_get_table_arena_rect();
 			part_particles_create(ps_gui_under, random_range(_ar_m.x + 90, _ar_m.x + _ar_m.w - 110), random_range(_ar_m.y + 102, _ar_m.y + 182), pt_gold_mote, 1);
-		} else if (_mult_in_reveal && (current_time mod 3 == 0)) {
-			var _mr_m = ui_get_reveal_modal_rect();
-			part_particles_create(ps_gui_over, random_range(_mr_m.x + 190, _mr_m.x + _mr_m.w - 210), random_range(_mr_m.y + 144, _mr_m.y + 264), pt_gold_mote, 1);
 		}
 	}
 
-	// Trigger 4.2 & 4.3: SPRAWDZAM intro and sequential Reveal flips
-	if (sprawdzam_intro_timer > 0) {
-		sprawdzam_intro_timer--;
-		return;
-	}
-
 	if (reveal_active && client_state != undefined && client_state.last_reveal != undefined) {
-		var _rev = client_state.last_reveal;
-		var _pn = array_length(_rev.plays);
-
-		if (!reveal_is_sequential) {
-			if (!reveal_finale_done && !anim_has_active_table_flights()) {
-				anim_trigger_round_finale(client_state);
-			}
-		} else {
-			// Advance active card flips
-			var _all_flipped = true;
-			for (var _r = 0; _r < _pn; _r++) {
-				if (reveal_card_prog[_r] > 0 && reveal_card_prog[_r] < 1) {
-					reveal_card_prog[_r] = min(1.0, reveal_card_prog[_r] + (1 / 12));
-					if (reveal_card_prog[_r] >= 0.5 && !reveal_card_mid_done[_r]) {
-						reveal_card_mid_done[_r] = true;
-						var _rev_lim_t = variable_struct_exists(_rev, "effective_limit") ? _rev.effective_limit : _rev.round_limit;
-						var _rev_tension = clamp(reveal_step_banks[_r + 1] / max(1, _rev_lim_t), 0, 1);
-						sfx_card_land(false, _rev_tension, 0);
-						reveal_shown_bank = reveal_step_banks[_r + 1];
-						reveal_bank_pop = 1.40;
-						var _rc = _rev.plays[_r].card;
-						var _rrw = variable_struct_exists(_rev.plays[_r], "rolled_weight") ? _rev.plays[_r].rolled_weight : 0;
-						var _rsup = variable_struct_exists(_rev.plays[_r], "suppressed") ? _rev.plays[_r].suppressed : false;
-						reveal_mult_active = (!_rsup && _rc.card_type == CARD_MULTIPLIER);
-						var _vis_pn_r = min(_pn, 36);
-						var _start_r = max(0, _pn - 36);
-						var _rpos = anim_get_reveal_card_center(max(0, _r - _start_r), _vis_pn_r);
-						anim_trigger_special_fx(_rc.card_type, _rpos.cx, _rpos.cy, 1, _r, true, _rrw, 0, _rsup);
-					}
-				}
-				if (reveal_card_prog[_r] < 1.0) _all_flipped = false;
-			}
-
-			// Start next card flip every 15 frames (~0.25 s)
-			if (reveal_next_idx < _pn) {
-				if (reveal_delay_frames > 0) {
-					reveal_delay_frames--;
-				} else {
-					reveal_card_prog[reveal_next_idx] = 0.01;
-					reveal_next_idx++;
-					reveal_delay_frames = 15;
-				}
-			} else if (_all_flipped && !reveal_finale_done) {
-				reveal_mult_active = false;
-				anim_trigger_round_finale(client_state);
-			}
+		if (!reveal_finale_done && !anim_has_active_table_flights()) {
+			anim_trigger_round_finale(client_state);
 		}
 	}
 }
@@ -1108,29 +970,6 @@ function anim_draw_table_vfx_overlays() {
 }
 
 function anim_draw_screen_overlays() {
-	// Trigger 4.2: SPRAWDZAM! dramatic dim + center banner
-	if (sprawdzam_intro_timer > 0 || freeze_frames > 0) {
-		var _sp = (freeze_frames > 0) ? 0.0 : (1 - (sprawdzam_intro_timer / sprawdzam_intro_max));
-		var _al = (freeze_frames > 0) ? 0.65 : sin(_sp * pi) * 0.72;
-		draw_set_alpha(_al);
-		draw_set_color(c_black);
-		draw_rectangle(0, 0, 1280, 720, false);
-
-		var _sc = (freeze_frames > 0) ? 1.35 : lerp(1.30, 1.0, min(1, _sp * 2.2));
-		var _tal = (freeze_frames > 0) ? 1.0 : sin(_sp * pi);
-		matrix_set(matrix_world, matrix_build(640 + global.gui_shake_x, 340 + global.gui_shake_y, 0, 0, 0, 0, _sc, _sc, 1));
-		draw_set_alpha(_tal);
-		draw_set_font(ui_font_xl);
-		draw_set_halign(fa_center);
-		draw_set_valign(fa_middle);
-		draw_set_color(c_black);
-		ui_text(3, 3, "SPRAWDZAM!");
-		draw_set_color(make_color_rgb(196, 40, 71));
-		ui_text(0, 0, "SPRAWDZAM!");
-		draw_set_alpha(1.0);
-		gui_apply_base_matrix();
-	}
-
 	// Trigger 4.4: Red bust vignette on screen edges (OLED crimson)
 	if (bust_vignette_alpha > 0.01) {
 		var _va = bust_vignette_alpha;

@@ -1,4 +1,4 @@
-/// @description 77-card deck builder (12 special types), stack evaluator, damage math, and tactical estimators
+/// @description Classic 2v2 66-card deck builder (7 active specials), stack evaluator, damage math, and tactical estimators (v2.5)
 
 function deck_make_card(_uid, _card_type, _weight) {
 	return {
@@ -8,11 +8,11 @@ function deck_make_card(_uid, _card_type, _weight) {
 	};
 }
 
-function deck_build_77() {
+function deck_build_classic_2v2() {
 	var _deck = [];
 	var _uid = 1;
 
-	// 45 base cards (60%): v2.2 distribution [0x6, 1x10, 2x10, 3x10, 4x9]
+	// 45 base cards: [0x6, 1x10, 2x10, 3x10, 4x9]
 	var _base_counts = [6, 10, 10, 10, 9];
 	for (var _val = 0; _val <= 4; _val++) {
 		for (var _copy = 0; _copy < _base_counts[_val]; _copy++) {
@@ -21,19 +21,14 @@ function deck_build_77() {
 		}
 	}
 
-	// 32 special cards (12 types, v2.2 balanced weights)
+	// 21 special cards (7 active types; Clamp, Mirror, EMP, Reverse, Surge archived for M2 Roguelike)
 	var _spec_defs = [
 		{ ctype: CARD_HEAVY,      weights: [1, 2, 2, 3] },
 		{ ctype: CARD_MULTIPLIER, weights: [1, 1, 2, 3] },
 		{ ctype: CARD_REDUCE,     weights: [-1, -1, -1, -1] },
 		{ ctype: CARD_UNDO,       weights: [2, 3, 3] },
-		{ ctype: CARD_REVERSE,    weights: [1, 1, 1] },
 		{ ctype: CARD_RESET,      weights: [3, 4] },
 		{ ctype: CARD_SKIP,       weights: [2, 3] },
-		{ ctype: CARD_CLAMP,      weights: [0, 0] },
-		{ ctype: CARD_EMP,        weights: [1, 1] },
-		{ ctype: CARD_MIRROR,     weights: [0, 0] },
-		{ ctype: CARD_SURGE,      weights: [0, 0] },
 		{ ctype: CARD_NULL,       weights: [0, 0] }
 	];
 	for (var _t = 0; _t < array_length(_spec_defs); _t++) {
@@ -58,7 +53,7 @@ function deck_shuffle_array(_arr) {
 	return _arr;
 }
 
-function stack_evaluate(_raw_plays, _mod_id, _base_limit = LIMIT_MAX) {
+function stack_evaluate(_raw_plays, _mod_id, _base_limit = LIMIT_MAX, _hooks = undefined) {
 	var _mdef = modifier_get(_mod_id);
 	var _echo = _mdef.special_echo_bonus;
 	var _n = array_length(_raw_plays);
@@ -133,7 +128,7 @@ function stack_evaluate(_raw_plays, _mod_id, _base_limit = LIMIT_MAX) {
 		switch (_node.card_type) {
 			case CARD_NORMAL:
 				if (_node.weight == 0 && _mdef.zero_override < 0) {
-					_eff_limit += 2;
+					if (!_sup) _eff_limit += 2;
 				} else {
 					var _nv = (_node.weight == 0 && _mdef.zero_override >= 0) ? _mdef.zero_override : (_node.weight + _mdef.base_add);
 					_bank_val += _nv * _in_mult;
@@ -155,7 +150,8 @@ function stack_evaluate(_raw_plays, _mod_id, _base_limit = LIMIT_MAX) {
 				if (!_sup) _next_mult = 2;
 				break;
 			case CARD_REDUCE:
-				var _rw_base = (_node.weight < 0 && _mdef.short_circuit) ? abs(_node.weight) : _node.weight;
+				var _rw_raw = _sup ? 0 : _node.weight;
+				var _rw_base = (_rw_raw < 0 && _mdef.short_circuit) ? abs(_rw_raw) : _rw_raw;
 				var _rw_v = mod_apply_special_echo(_rw_base, _echo);
 				_bank_val += _rw_v * _in_mult;
 				break;
@@ -230,37 +226,23 @@ function stack_evaluate(_raw_plays, _mod_id, _base_limit = LIMIT_MAX) {
 	};
 }
 
-function calc_round_damage(_excess, _is_false_check, _losing_team, _bidding_team, _mod_id, _mode_id = MODE_COUNTING, _hp_stake = 0, _is_empty_deck = false) {
+function calc_round_damage(_excess, _mod_id, _hp_stake = 0, _is_empty_deck = false) {
 	var _mdef = modifier_get(_mod_id);
-	var _base_dmg = 0;
+	var _base_dmg = _is_empty_deck ? 2 : ((_excess <= 0) ? 0 : min(4, _excess));
 
-	if (_is_empty_deck) {
-		_base_dmg = 2;
-	} else if (_is_false_check) {
-		_base_dmg = 1;
-	} else if (_excess <= 0) {
-		_base_dmg = 0;
-	} else if (_mode_id == MODE_BLUFF) {
-		_base_dmg = min(4, (_excess + 1) div 2);
-	} else {
-		_base_dmg = min(4, _excess);
-	}
-
-	var _bid_pen = 0;
 	var _mod_pen = 0;
 	if (_mdef.bonus_damage > 0) {
 		if (_mdef.overload_heavy_only) {
-			_mod_pen = (!_is_false_check && _base_dmg >= 2) ? _mdef.bonus_damage : 0;
+			_mod_pen = (_base_dmg >= 2) ? _mdef.bonus_damage : 0;
 		} else {
 			_mod_pen = _mdef.bonus_damage;
 		}
 	}
 	var _stake_pen = max(0, _hp_stake);
-	var _total_dmg = _base_dmg + _bid_pen + _mod_pen + _stake_pen;
+	var _total_dmg = _base_dmg + _mod_pen + _stake_pen;
 
 	return {
 		base_dmg: _base_dmg,
-		bid_pen: _bid_pen,
 		mod_pen: _mod_pen,
 		stake_pen: _stake_pen,
 		total_dmg: _total_dmg
@@ -268,7 +250,7 @@ function calc_round_damage(_excess, _is_false_check, _losing_team, _bidding_team
 }
 
 function deck_build_unknown_pool(_known_uids) {
-	var _full = deck_build_77();
+	var _full = deck_build_classic_2v2();
 	var _pool = [];
 	var _klen = array_length(_known_uids);
 	for (var _i = 0; _i < array_length(_full); _i++) {
@@ -287,6 +269,7 @@ function deck_build_unknown_pool(_known_uids) {
 	return _pool;
 }
 
+// Internal helper used exclusively by Bot_Tactical bidding & limit selection (not exposed in HUD)
 function tactical_eval_hand_strength(_hand, _mod_id) {
 	var _mdef = modifier_get(_mod_id);
 	var _n = array_length(_hand);
@@ -378,92 +361,6 @@ function tactical_eval_hand_strength(_hand, _mod_id) {
 	};
 }
 
-function tactical_eval_bluff_monte_carlo(_st, _iters = 250) {
-	var _tplays = _st.table_plays;
-	var _tlen = array_length(_tplays);
-	var _known = [];
-	var _my_sum = 0;
-	var _hidden_slots = [];
-
-	for (var _i = 0; _i < array_length(_st.my_hand); _i++) {
-		array_push(_known, _st.my_hand[_i].uid);
-	}
-	if (variable_struct_exists(_st, "my_known_partner_cards") && is_array(_st.my_known_partner_cards)) {
-		for (var _k = 0; _k < array_length(_st.my_known_partner_cards); _k++) {
-			array_push(_known, _st.my_known_partner_cards[_k].uid);
-		}
-	}
-
-	var _base_plays = array_create(_tlen);
-	for (var _i = 0; _i < _tlen; _i++) {
-		var _tp = _tplays[_i];
-		if (!_tp.hidden && _tp.card != undefined) {
-			array_push(_known, _tp.card.uid);
-			_my_sum += card_get_effective_weight(_tp.card, _st.mod_id, _tp.rolled_weight);
-			_base_plays[_i] = {
-				card: _tp.card,
-				rolled_weight: _tp.rolled_weight
-			};
-		} else {
-			array_push(_hidden_slots, _i);
-			_base_plays[_i] = {
-				card: undefined,
-				rolled_weight: 0
-			};
-		}
-	}
-
-	var _pool = deck_build_unknown_pool(_known);
-	var _plen = array_length(_pool);
-	var _hlen = array_length(_hidden_slots);
-	if (_tlen == 0 || _hlen > _plen) {
-		var _mdef = modifier_get(_st.mod_id);
-		return {
-			my_sum: _my_sum,
-			est_bank: _mdef.start_bank,
-			p25: _mdef.start_bank,
-			p75: _mdef.start_bank,
-			risk_pct: 0
-		};
-	}
-
-	var _banks = array_create(_iters, 0);
-	var _bust_cnt = 0;
-	var _sum_bank = 0;
-
-	for (var _it = 0; _it < _iters; _it++) {
-		// Partial Fisher-Yates in-place (zero allocations inside loop)
-		for (var _h = 0; _h < _hlen; _h++) {
-			var _j = _h + irandom(_plen - 1 - _h);
-			var _tmp = _pool[_h];
-			_pool[_h] = _pool[_j];
-			_pool[_j] = _tmp;
-
-			var _slot_idx = _hidden_slots[_h];
-			var _pc = _pool[_h];
-			_base_plays[_slot_idx].card = _pc;
-			_base_plays[_slot_idx].rolled_weight = (_pc.card_type == CARD_SURGE) ? ((irandom(1) == 0) ? SURGE_LO : SURGE_HI) : 0;
-		}
-		var _ev = stack_evaluate(_base_plays, _st.mod_id, _st.round_limit);
-		_banks[_it] = _ev.bank;
-		_sum_bank += _ev.bank;
-		if (_ev.bank > _ev.effective_limit) {
-			_bust_cnt++;
-		}
-	}
-
-	array_sort(_banks, true);
-	var _p25 = _banks[clamp(floor(_iters * 0.25), 0, _iters - 1)];
-	var _p75 = _banks[clamp(floor(_iters * 0.75), 0, _iters - 1)];
-	return {
-		my_sum: _my_sum,
-		est_bank: round(_sum_bank / _iters),
-		p25: _p25,
-		p75: _p75,
-		risk_pct: round((_bust_cnt * 100) / _iters)
-	};
-}
-
 function tactical_build_deck_tracker(_st) {
 	var _known = [];
 	for (var _i = 0; _i < array_length(_st.my_hand); _i++) {
@@ -471,13 +368,8 @@ function tactical_build_deck_tracker(_st) {
 	}
 	for (var _i = 0; _i < array_length(_st.table_plays); _i++) {
 		var _tp = _st.table_plays[_i];
-		if (!_tp.hidden && _tp.card != undefined) {
+		if (_tp.card != undefined) {
 			array_push(_known, _tp.card.uid);
-		}
-	}
-	if (variable_struct_exists(_st, "my_known_partner_cards") && is_array(_st.my_known_partner_cards)) {
-		for (var _k = 0; _k < array_length(_st.my_known_partner_cards); _k++) {
-			array_push(_known, _st.my_known_partner_cards[_k].uid);
 		}
 	}
 	if (variable_struct_exists(_st, "discard_pile_cards") && is_array(_st.discard_pile_cards)) {
@@ -487,16 +379,16 @@ function tactical_build_deck_tracker(_st) {
 	}
 	var _pool = deck_build_unknown_pool(_known);
 	var _norm_rem = [0, 0, 0, 0, 0];
-	var _spec_types = [CARD_HEAVY, CARD_MULTIPLIER, CARD_REDUCE, CARD_UNDO, CARD_REVERSE, CARD_RESET, CARD_SKIP, CARD_CLAMP, CARD_EMP, CARD_MIRROR, CARD_SURGE, CARD_NULL];
-	var _spec_totals = [4, 4, 4, 3, 3, 2, 2, 2, 2, 2, 2, 2];
-	var _spec_rem = array_create(12, 0);
+	var _spec_types = [CARD_HEAVY, CARD_MULTIPLIER, CARD_REDUCE, CARD_UNDO, CARD_RESET, CARD_SKIP, CARD_NULL];
+	var _spec_totals = [4, 4, 4, 3, 2, 2, 2];
+	var _spec_rem = array_create(7, 0);
 
 	for (var _i = 0; _i < array_length(_pool); _i++) {
 		var _c = _pool[_i];
 		if (_c.card_type == CARD_NORMAL) {
 			_norm_rem[clamp(_c.weight, 0, 4)]++;
 		} else {
-			for (var _s = 0; _s < 12; _s++) {
+			for (var _s = 0; _s < 7; _s++) {
 				if (_spec_types[_s] == _c.card_type) {
 					_spec_rem[_s]++;
 					break;
@@ -515,6 +407,24 @@ function tactical_build_deck_tracker(_st) {
 	};
 }
 
+// Deterministic hover preview ONLY for HUD (Bank -> Nowy Bank / Limit -> Nowy Limit, zero probability solver)
+function tactical_eval_hover_preview(_st, _hover_card) {
+	var _tplays = _st.table_plays;
+	var _tlen = array_length(_tplays);
+	var _cand = array_create(_tlen + 1);
+	for (var _i = 0; _i < _tlen; _i++) {
+		_cand[_i] = { card: _tplays[_i].card, rolled_weight: _tplays[_i].rolled_weight };
+	}
+	_cand[_tlen] = { card: _hover_card, rolled_weight: 0 };
+	var _ev = stack_evaluate(_cand, _st.mod_id, _st.round_limit);
+	return {
+		self_bust: (_ev.bank > _ev.effective_limit),
+		preview_bank: _ev.bank,
+		preview_eff_limit: _ev.effective_limit
+	};
+}
+
+// Internal hypergeometric evaluator used exclusively by Bot_Tactical on the server (never shown in HUD)
 function tactical_eval_counting_hover(_st, _hover_card) {
 	var _tplays = _st.table_plays;
 	var _tlen = array_length(_tplays);
@@ -526,7 +436,7 @@ function tactical_eval_counting_hover(_st, _hover_card) {
 	}
 	for (var _i = 0; _i < _tlen; _i++) {
 		var _tp = _tplays[_i];
-		if (!_tp.hidden && _tp.card != undefined) {
+		if (_tp.card != undefined) {
 			array_push(_known, _tp.card.uid);
 			_base_plays[_i] = { card: _tp.card, rolled_weight: _tp.rolled_weight };
 		}
@@ -535,66 +445,24 @@ function tactical_eval_counting_hover(_st, _hover_card) {
 	var _pre_ev = (_tlen > 0) ? stack_evaluate(_tplays, _st.mod_id, _st.round_limit) : { emp_active: false };
 	var _emp_now = _pre_ev.emp_active;
 
-	// Handle hover card (Surge 50/50 split: -2 / +3)
-	var _rolls = (_hover_card.card_type == CARD_SURGE && !_emp_now) ? [SURGE_LO, SURGE_HI] : [0];
-	var _self_bust_sum = 0;
-	var _worst_eval = undefined;
-	var _prev_bank_lo = 999999;
-	var _prev_bank_hi = -999999;
-
-	for (var _ri = 0; _ri < array_length(_rolls); _ri++) {
-		_base_plays[_tlen] = { card: _hover_card, rolled_weight: _rolls[_ri] };
-		var _ev = stack_evaluate(_base_plays, _st.mod_id, _st.round_limit);
-		if (_ev.bank > _ev.effective_limit) {
-			_self_bust_sum += 1;
-		}
-		if (_ev.bank < _prev_bank_lo) _prev_bank_lo = _ev.bank;
-		if (_ev.bank > _prev_bank_hi) _prev_bank_hi = _ev.bank;
-		_worst_eval = _ev;
-	}
-	var _self_bust_pct = round((_self_bust_sum * 100) / array_length(_rolls));
-	var _is_surge_split = (array_length(_rolls) > 1);
-	var _prev_eff_lim = (_worst_eval != undefined) ? _worst_eval.effective_limit : _st.round_limit;
+	_base_plays[_tlen] = { card: _hover_card, rolled_weight: 0 };
+	var _ev1 = stack_evaluate(_base_plays, _st.mod_id, _st.round_limit);
+	var _self_bust_pct = (_ev1.bank > _ev1.effective_limit) ? 100 : 0;
 
 	var _is_skip_act = (_hover_card.card_type == CARD_SKIP && !_emp_now);
 	var _fl = variable_struct_exists(_st, "forced_plays_left") ? _st.forced_plays_left : 1;
 	var _stay_self = (_fl >= 2 && !_is_skip_act);
-	var _next_seat = _stay_self ? _st.active_seat : ((_st.active_seat + _worst_eval.turn_dir + 8) mod 4);
-	var _next_is_self = (_next_seat == _st.your_seat);
-	var _next_is_partner = (!_next_is_self && seat_get_team(_next_seat) == seat_get_team(_st.your_seat));
+	var _next_seat = _stay_self ? _st.active_seat : ((_st.active_seat + _ev1.turn_dir + 8) mod 4);
 	var _h = _st.players[_next_seat].hand_count;
 
 	if (_self_bust_pct >= 100) {
 		return {
 			self_bust_pct: 100,
 			next_seat: _next_seat,
-			next_is_self: _next_is_self,
-			next_is_partner: _next_is_partner,
-			bust_pct: 100,
-			deadly_num: 0,
-			pool_total: 0,
-			preview_bank_lo: _prev_bank_lo,
-			preview_bank_hi: _prev_bank_hi,
-			preview_eff_limit: _prev_eff_lim,
-			is_surge_split: _is_surge_split
+			bust_pct: 100
 		};
 	}
 
-	// Build unknown pool (subtract all known partner cards from K-za-K trade)
-	var _kp_in_hand = [];
-	if (variable_struct_exists(_st, "my_known_partner_cards") && is_array(_st.my_known_partner_cards)) {
-		for (var _ki = 0; _ki < array_length(_st.my_known_partner_cards); _ki++) {
-			var _kc = _st.my_known_partner_cards[_ki];
-			var _already = false;
-			for (var _ku = 0; _ku < array_length(_known); _ku++) {
-				if (_known[_ku] == _kc.uid) { _already = true; break; }
-			}
-			if (!_already) {
-				array_push(_known, _kc.uid);
-				array_push(_kp_in_hand, _kc);
-			}
-		}
-	}
 	if (variable_struct_exists(_st, "discard_pile_cards") && is_array(_st.discard_pile_cards)) {
 		for (var _d = 0; _d < array_length(_st.discard_pile_cards); _d++) {
 			array_push(_known, _st.discard_pile_cards[_d].uid);
@@ -603,7 +471,6 @@ function tactical_eval_counting_hover(_st, _hover_card) {
 	var _pool = deck_build_unknown_pool(_known);
 	var _n_pool = array_length(_pool);
 
-	// Group unique (card_type, weight) variants for fast exact evaluation
 	var _v_cards = [];
 	var _v_counts = [];
 	for (var _i = 0; _i < _n_pool; _i++) {
@@ -624,103 +491,33 @@ function tactical_eval_counting_hover(_st, _hover_card) {
 	}
 
 	var _cand_plays = array_create(_tlen + 2);
-	for (var _i = 0; _i < _tlen; _i++) _cand_plays[_i] = _base_plays[_i];
+	for (var _i = 0; _i <= _tlen; _i++) _cand_plays[_i] = _base_plays[_i];
 
-	var _deadly_total = 0;
-	var _prob_total = 0;
-	var _surv_rolls = 0;
-	for (var _ri = 0; _ri < array_length(_rolls); _ri++) {
-		_base_plays[_tlen] = { card: _hover_card, rolled_weight: _rolls[_ri] };
-		_cand_plays[_tlen] = { card: _hover_card, rolled_weight: _rolls[_ri] };
-		var _ev1 = stack_evaluate(_base_plays, _st.mod_id, _st.round_limit);
-		if (_ev1.bank > _ev1.effective_limit) continue;
-		_surv_rolls++;
-
-		// Exact known partner cards handling (Surge 50/50 split + H - known_count)
-		var _p_known_kill = 1.0;
-		var _h_rem = _h;
-		if (_next_is_partner && array_length(_kp_in_hand) > 0 && _h > 0) {
-			for (var _kp = 0; _kp < array_length(_kp_in_hand); _kp++) {
-				var _kcard = _kp_in_hand[_kp];
-				_h_rem = max(0, _h_rem - 1);
-				if (_kcard.card_type == CARD_SURGE && !_ev1.emp_active) {
-					_cand_plays[_tlen + 1] = { card: _kcard, rolled_weight: SURGE_LO };
-					var _ke_lo = stack_evaluate(_cand_plays, _st.mod_id, _st.round_limit);
-					_cand_plays[_tlen + 1] = { card: _kcard, rolled_weight: SURGE_HI };
-					var _ke_hi = stack_evaluate(_cand_plays, _st.mod_id, _st.round_limit);
-					var _kfrac = ((_ke_lo.bank > _ke_lo.effective_limit) ? 0.5 : 0) + ((_ke_hi.bank > _ke_hi.effective_limit) ? 0.5 : 0);
-					_p_known_kill *= _kfrac;
-				} else {
-					_cand_plays[_tlen + 1] = { card: _kcard, rolled_weight: 0 };
-					var _ke = stack_evaluate(_cand_plays, _st.mod_id, _st.round_limit);
-					_p_known_kill *= (_ke.bank > _ke.effective_limit) ? 1.0 : 0.0;
-				}
-			}
-			if (_p_known_kill <= 0) {
-				continue;
-			}
+	var _deadly_r = 0;
+	for (var _v = 0; _v < array_length(_v_cards); _v++) {
+		_cand_plays[_tlen + 1] = { card: _v_cards[_v], rolled_weight: 0 };
+		var _ec = stack_evaluate(_cand_plays, _st.mod_id, _st.round_limit);
+		if (_ec.bank > _ec.effective_limit) {
+			_deadly_r += _v_counts[_v];
 		}
-
-		var _deadly_r = 0;
-		for (var _v = 0; _v < array_length(_v_cards); _v++) {
-			var _vc = _v_cards[_v];
-			var _cnt = _v_counts[_v];
-			if (_vc.card_type == CARD_SURGE && !_ev1.emp_active) {
-				_cand_plays[_tlen + 1] = { card: _vc, rolled_weight: SURGE_LO };
-				var _e_lo = stack_evaluate(_cand_plays, _st.mod_id, _st.round_limit);
-				_cand_plays[_tlen + 1] = { card: _vc, rolled_weight: SURGE_HI };
-				var _e_hi = stack_evaluate(_cand_plays, _st.mod_id, _st.round_limit);
-				var _kill_frac = ((_e_lo.bank > _e_lo.effective_limit) ? 0.5 : 0) + ((_e_hi.bank > _e_hi.effective_limit) ? 0.5 : 0);
-				_deadly_r += _cnt * _kill_frac;
-			} else {
-				_cand_plays[_tlen + 1] = { card: _vc, rolled_weight: 0 };
-				var _ec = stack_evaluate(_cand_plays, _st.mod_id, _st.round_limit);
-				if (_ec.bank > _ec.effective_limit) {
-					_deadly_r += _cnt;
-				}
-			}
-		}
-		_deadly_total += _deadly_r;
-
-		var _p_r = 0;
-		if (_next_is_partner && array_length(_kp_in_hand) > 0 && _h > 0) {
-			if (_h_rem <= 0) {
-				_p_r = _p_known_kill;
-			} else if (_n_pool > 0 && _deadly_r >= _h_rem) {
-				_p_r = _p_known_kill;
-				for (var _i = 0; _i < _h_rem; _i++) {
-					_p_r *= max(0, (_deadly_r - _i)) / max(1, (_n_pool - _i));
-				}
-				_p_r = clamp(_p_r, 0, 1);
-			}
-		} else if (_n_pool > 0) {
-			if (_h <= 0) {
-				_p_r = clamp(_deadly_r / _n_pool, 0, 1);
-			} else if (_deadly_r >= _h) {
-				_p_r = 1.0;
-				for (var _i = 0; _i < _h; _i++) {
-					_p_r *= max(0, (_deadly_r - _i)) / max(1, (_n_pool - _i));
-				}
-				_p_r = clamp(_p_r, 0, 1);
-			}
-		}
-		_prob_total += _p_r;
 	}
 
-	var _b = (_surv_rolls > 0) ? (_deadly_total / _surv_rolls) : _n_pool;
-	var _p_bust = (_surv_rolls > 0) ? (_prob_total / _surv_rolls) : 1.0;
+	var _p_bust = 0;
+	if (_n_pool > 0) {
+		if (_h <= 0) {
+			_p_bust = clamp(_deadly_r / _n_pool, 0, 1);
+		} else if (_deadly_r >= _h) {
+			_p_bust = 1.0;
+			for (var _i = 0; _i < _h; _i++) {
+				_p_bust *= max(0, (_deadly_r - _i)) / max(1, (_n_pool - _i));
+			}
+			_p_bust = clamp(_p_bust, 0, 1);
+		}
+	}
 
 	return {
-		self_bust_pct: _self_bust_pct,
+		self_bust_pct: 0,
 		next_seat: _next_seat,
-		next_is_self: _next_is_self,
-		next_is_partner: _next_is_partner,
-		bust_pct: round(_p_bust * 100),
-		deadly_num: round(_b * 10) / 10,
-		pool_total: _n_pool,
-		preview_bank_lo: _prev_bank_lo,
-		preview_bank_hi: _prev_bank_hi,
-		preview_eff_limit: _prev_eff_lim,
-		is_surge_split: _is_surge_split
+		bust_pct: round(_p_bust * 100)
 	};
 }

@@ -70,7 +70,7 @@ function modifiers_init() {
 		{
 			mod_id: MOD_SHORT_CIRCUIT,
 			name: "Zwarcie",
-			desc: "Wszystkie ujemne wagi kart zmieniaja znak na dodatni (Redukcja -1->+1, Przepiecie -2->+2).",
+			desc: "Wszystkie ujemne wagi kart zmieniaja znak na dodatni (np. Redukcja -1 -> +1).",
 			start_bank: 0,
 			start_hand_size: 6,
 			base_add: 0,
@@ -85,7 +85,7 @@ function modifiers_init() {
 		{
 			mod_id: MOD_SPECIAL_ECHO,
 			name: "Echo Specjalek",
-			desc: "Wszystkie 12 typow specjalek zwieksza wartosc bezwzgledna wagi o 1 (|w|+1, np. -1->-2, 0->+1).",
+			desc: "Wszystkie karty specjalne zwiekszaja wartosc bezwzgledna wagi o 1 (|w|+1, np. -1->-2, 0->+1).",
 			start_bank: 0,
 			start_hand_size: 6,
 			base_add: 0,
