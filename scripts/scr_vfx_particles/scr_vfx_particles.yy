@@ -1,0 +1,13 @@
+{
+  "$GMScript":"v1",
+  "%Name":"scr_vfx_particles",
+  "isCompatibility":false,
+  "isDnD":false,
+  "name":"scr_vfx_particles",
+  "parent":{
+    "name":"Karcianka",
+    "path":"Karcianka.yyp",
+  },
+  "resourceType":"GMScript",
+  "resourceVersion":"2.0",
+}

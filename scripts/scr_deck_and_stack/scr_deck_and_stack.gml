@@ -1,4 +1,4 @@
-/// @description Classic 2v2 66-card deck builder (7 active specials), stack evaluator, damage math, and tactical estimators (v2.5)
+/// @description Classic 2v2 66-card deck builder, stateless stack evaluator, damage math, and deck tracker core
 
 function deck_make_card(_uid, _card_type, _weight) {
 	return {
@@ -269,98 +269,6 @@ function deck_build_unknown_pool(_known_uids) {
 	return _pool;
 }
 
-// Internal helper used exclusively by Bot_Tactical bidding & limit selection (not exposed in HUD)
-function tactical_eval_hand_strength(_hand, _mod_id) {
-	var _mdef = modifier_get(_mod_id);
-	var _n = array_length(_hand);
-	var _delta = 0;
-	var _ctrl = 0;
-	var _wsum = 0;
-
-	for (var _i = 0; _i < _n; _i++) {
-		var _c = _hand[_i];
-		var _ct = _c.card_type;
-		var _w = _c.weight;
-		_wsum += card_get_effective_weight(_c, _mod_id, 0);
-
-		switch (_ct) {
-			case CARD_RESET:
-				_delta += 10;
-				_ctrl++;
-				break;
-			case CARD_UNDO:
-				_delta += 8;
-				_ctrl++;
-				break;
-			case CARD_NORMAL:
-				if (_w == 0) {
-					if (_mdef.zero_override < 0) { _delta += 9; _ctrl++; }
-					else { _delta -= 2; }
-				} else if (_w == 1) {
-					_delta += 1;
-					_ctrl++;
-				} else if (_w == 2) {
-					_delta += 2;
-				} else if (_w == 3) {
-					_delta -= 2;
-				} else if (_w == 4) {
-					_delta -= 4;
-				}
-				break;
-			case CARD_REDUCE:
-				if (_mdef.short_circuit) {
-					_delta -= 2;
-				} else {
-					_delta += (_mdef.special_echo_bonus > 0) ? 9 : 7;
-					_ctrl++;
-				}
-				break;
-			case CARD_HEAVY:
-				_delta += 6;
-				break;
-			case CARD_SKIP:
-				_delta += 5;
-				break;
-			case CARD_MULTIPLIER:
-				_delta += 4;
-				break;
-			case CARD_SURGE:
-				_delta += _mdef.short_circuit ? -2 : 3;
-				break;
-			case CARD_REVERSE:
-				_delta += 2;
-				break;
-			case CARD_CLAMP:
-				_delta += 1;
-				break;
-			case CARD_EMP:
-				_delta += 1;
-				break;
-			case CARD_MIRROR:
-				_delta += 0;
-				break;
-			case CARD_NULL:
-				_delta += 14;
-				_ctrl++;
-				break;
-		}
-	}
-
-	var _scale = (_n <= 4) ? 1.35 : 1.0;
-	var _rating = clamp(round(50 + _delta * _scale), 0, 100);
-	var _tier = "SREDNIA";
-	if (_rating < 38) _tier = "SLABA";
-	else if (_rating >= 75) _tier = "B. MOCNA";
-	else if (_rating >= 57) _tier = "MOCNA";
-
-	return {
-		rating: _rating,
-		tier: _tier,
-		ctrl_count: _ctrl,
-		weight_sum: _wsum
-	};
-}
-
 function tactical_build_deck_tracker(_st) {
 	var _known = [];
 	for (var _i = 0; _i < array_length(_st.my_hand); _i++) {
@@ -407,7 +315,7 @@ function tactical_build_deck_tracker(_st) {
 	};
 }
 
-// Deterministic hover preview ONLY for HUD (Bank -> Nowy Bank / Limit -> Nowy Limit, zero probability solver)
+// Deterministic hover preview ONLY for HUD (Bank -> New Bank / Limit -> New Limit, zero probability solver)
 function tactical_eval_hover_preview(_st, _hover_card) {
 	var _tplays = _st.table_plays;
 	var _tlen = array_length(_tplays);
@@ -421,103 +329,5 @@ function tactical_eval_hover_preview(_st, _hover_card) {
 		self_bust: (_ev.bank > _ev.effective_limit),
 		preview_bank: _ev.bank,
 		preview_eff_limit: _ev.effective_limit
-	};
-}
-
-// Internal hypergeometric evaluator used exclusively by Bot_Tactical on the server (never shown in HUD)
-function tactical_eval_counting_hover(_st, _hover_card) {
-	var _tplays = _st.table_plays;
-	var _tlen = array_length(_tplays);
-	var _base_plays = array_create(_tlen + 1);
-	var _known = [];
-
-	for (var _i = 0; _i < array_length(_st.my_hand); _i++) {
-		array_push(_known, _st.my_hand[_i].uid);
-	}
-	for (var _i = 0; _i < _tlen; _i++) {
-		var _tp = _tplays[_i];
-		if (_tp.card != undefined) {
-			array_push(_known, _tp.card.uid);
-			_base_plays[_i] = { card: _tp.card, rolled_weight: _tp.rolled_weight };
-		}
-	}
-
-	var _pre_ev = (_tlen > 0) ? stack_evaluate(_tplays, _st.mod_id, _st.round_limit) : { emp_active: false };
-	var _emp_now = _pre_ev.emp_active;
-
-	_base_plays[_tlen] = { card: _hover_card, rolled_weight: 0 };
-	var _ev1 = stack_evaluate(_base_plays, _st.mod_id, _st.round_limit);
-	var _self_bust_pct = (_ev1.bank > _ev1.effective_limit) ? 100 : 0;
-
-	var _is_skip_act = (_hover_card.card_type == CARD_SKIP && !_emp_now);
-	var _fl = variable_struct_exists(_st, "forced_plays_left") ? _st.forced_plays_left : 1;
-	var _stay_self = (_fl >= 2 && !_is_skip_act);
-	var _next_seat = _stay_self ? _st.active_seat : ((_st.active_seat + _ev1.turn_dir + 8) mod 4);
-	var _h = _st.players[_next_seat].hand_count;
-
-	if (_self_bust_pct >= 100) {
-		return {
-			self_bust_pct: 100,
-			next_seat: _next_seat,
-			bust_pct: 100
-		};
-	}
-
-	if (variable_struct_exists(_st, "discard_pile_cards") && is_array(_st.discard_pile_cards)) {
-		for (var _d = 0; _d < array_length(_st.discard_pile_cards); _d++) {
-			array_push(_known, _st.discard_pile_cards[_d].uid);
-		}
-	}
-	var _pool = deck_build_unknown_pool(_known);
-	var _n_pool = array_length(_pool);
-
-	var _v_cards = [];
-	var _v_counts = [];
-	for (var _i = 0; _i < _n_pool; _i++) {
-		var _pc = _pool[_i];
-		var _found_v = -1;
-		for (var _v = 0; _v < array_length(_v_cards); _v++) {
-			if (_v_cards[_v].card_type == _pc.card_type && _v_cards[_v].weight == _pc.weight) {
-				_found_v = _v;
-				break;
-			}
-		}
-		if (_found_v >= 0) {
-			_v_counts[_found_v]++;
-		} else {
-			array_push(_v_cards, _pc);
-			array_push(_v_counts, 1);
-		}
-	}
-
-	var _cand_plays = array_create(_tlen + 2);
-	for (var _i = 0; _i <= _tlen; _i++) _cand_plays[_i] = _base_plays[_i];
-
-	var _deadly_r = 0;
-	for (var _v = 0; _v < array_length(_v_cards); _v++) {
-		_cand_plays[_tlen + 1] = { card: _v_cards[_v], rolled_weight: 0 };
-		var _ec = stack_evaluate(_cand_plays, _st.mod_id, _st.round_limit);
-		if (_ec.bank > _ec.effective_limit) {
-			_deadly_r += _v_counts[_v];
-		}
-	}
-
-	var _p_bust = 0;
-	if (_n_pool > 0) {
-		if (_h <= 0) {
-			_p_bust = clamp(_deadly_r / _n_pool, 0, 1);
-		} else if (_deadly_r >= _h) {
-			_p_bust = 1.0;
-			for (var _i = 0; _i < _h; _i++) {
-				_p_bust *= max(0, (_deadly_r - _i)) / max(1, (_n_pool - _i));
-			}
-			_p_bust = clamp(_p_bust, 0, 1);
-		}
-	}
-
-	return {
-		self_bust_pct: 0,
-		next_seat: _next_seat,
-		bust_pct: round(_p_bust * 100)
 	};
 }

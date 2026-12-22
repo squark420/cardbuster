@@ -46,7 +46,7 @@ function ui_update_window_caption() {
 		_cap += " | " + local_nick + " [" + _tname + "]";
 		if (_st.phase == PHASE_PLAY || _st.phase == PHASE_BIDDING || _st.phase == PHASE_SET_LIMIT) {
 			if (_st.active_seat == _st.your_seat && !_st.match_paused) {
-				_cap += " -- [TWOJA KOLEJ]";
+				_cap += " -- [YOUR TURN]";
 			}
 		}
 	}

@@ -25,22 +25,22 @@ function discord_mode_label(_mode_id) {
 
 function discord_phase_label(_phase) {
 	switch (_phase) {
-		case PHASE_BIDDING:    return "Licytacja";
-		case PHASE_SET_LIMIT:  return "Ustalanie limitu";
-		case PHASE_PLAY:       return "Zagrywanie";
-		case PHASE_REVEAL:     return "Podsumowanie";
+		case PHASE_BIDDING:    return "Bidding";
+		case PHASE_SET_LIMIT:  return "Setting Limit";
+		case PHASE_PLAY:       return "Playing";
+		case PHASE_REVEAL:     return "Summary";
 	}
 	return "";
 }
 
 function discord_modifier_name(_mod_id) {
 	switch (_mod_id) {
-		case MOD_HOT_START:     return "Gorący Start";
-		case MOD_HIGH_FLOOR:    return "Wysoki Próg";
-		case MOD_HEAVY_ZEROS:   return "Ciężkie Zera";
-		case MOD_OVERLOAD:      return "Przeciążenie";
-		case MOD_SHORT_CIRCUIT: return "Zwarcie";
-		case MOD_SPECIAL_ECHO:  return "Echo Specjalek";
+		case MOD_HOT_START:     return "Hot Start";
+		case MOD_HIGH_FLOOR:    return "High Floor";
+		case MOD_HEAVY_ZEROS:   return "Heavy Zeros";
+		case MOD_OVERLOAD:      return "Overload";
+		case MOD_SHORT_CIRCUIT: return "Short Circuit";
+		case MOD_SPECIAL_ECHO:  return "Special Echo";
 	}
 	return modifier_get(_mod_id).name;
 }
@@ -85,7 +85,7 @@ function discord_build_activity(_now_unix) {
 
 	if (_bucket == 0) {
 		return {
-			details: "W menu głównym",
+			details: "In Main Menu",
 			assets: {
 				large_image: DISCORD_ASSET_LOGO,
 				large_text: "Cardbuster — Classic 2v2"
@@ -105,7 +105,7 @@ function discord_build_activity(_now_unix) {
 	if (_bucket == 1) {
 		return {
 			details: "Lobby 2v2 — " + _mode_lbl,
-			state: "Oczekiwanie na graczy",
+			state: "Waiting for players",
 			assets: {
 				large_image: DISCORD_ASSET_LOGO,
 				large_text: "Cardbuster — Classic 2v2",
@@ -129,11 +129,11 @@ function discord_build_activity(_now_unix) {
 		var _phase_lbl = discord_phase_label(_st.phase);
 		var _mod_lbl = discord_modifier_name(_st.mod_id);
 		return {
-			details: _mode_lbl + " | Runda " + string(_st.round_number),
+			details: _mode_lbl + " | Round " + string(_st.round_number),
 			state: _phase_lbl + " • HP " + string(_hp0) + "–" + string(_hp1),
 			assets: {
 				large_image: DISCORD_ASSET_LOGO,
-				large_text: "Modyfikator: " + _mod_lbl,
+				large_text: "Modifier: " + _mod_lbl,
 				small_image: _mode_icon,
 				small_text: _variant_lbl
 			},
@@ -148,8 +148,8 @@ function discord_build_activity(_now_unix) {
 	}
 
 	return {
-		details: "Koniec meczu — " + _mode_lbl,
-		state: "Wynik końcowy: HP " + string(_hp0) + "–" + string(_hp1),
+		details: "Match Over — " + _mode_lbl,
+		state: "Final Score: HP " + string(_hp0) + "–" + string(_hp1),
 		assets: {
 			large_image: DISCORD_ASSET_LOGO,
 			large_text: "CardBuster — Karcianka 2v2",

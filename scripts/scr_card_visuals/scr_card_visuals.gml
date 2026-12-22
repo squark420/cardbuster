@@ -427,7 +427,7 @@ function draw_card_face_ex(_cx, _cy, _w, _h, _card, _mod_id, _selected, _hovered
 		draw_set_halign(fa_center);
 		draw_set_valign(fa_middle);
 		draw_set_color(make_color_rgb(244, 180, 194));
-		ui_text(0, 0, "COFNIETA");
+		ui_text(0, 0, "UNDONE");
 	} else if (_suppressed) {
 		draw_set_alpha(0.92 * _alpha);
 		draw_set_color(make_color_rgb(28, 15, 34));

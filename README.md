@@ -1,41 +1,46 @@
 # Cardbuster (Classic 2v2 — v2.5 / M1)
 
-Taktyczna gra karciana na deterministycznym silniku stosu push-your-luck (GameMaker LTS 2026).
+Tactical push-your-luck card game powered by a deterministic stack engine (GameMaker LTS 2026). All in-game UI, card labels, logs, and Discord Rich Presence are localized to **English**.
 
-Po audycie i iteracji **v2.5 (Milestone 1)** projekt działa dwutorowo:
-- **Classic 2v2 (Liczenie):** oczyszczony, zamrożony tryb 2v2 dla znajomych na talii **66 kart** (45 bazowych + 21 specjalnych, **7 aktywnych typów**), bez trybu blefu i bez handlu `K-za-K`, z krótkimi timerami blitz (`Wyłączony / 5s / 10s`), podpisami na dolnych banerach kart i naprawionym limitem stawki HP (`min(8, HP_A, HP_B)`).
-- **Solo Roguelike Deckbuilder (planowany tor M2–M3):** stoły FFA z eliminacjami o żetony (*Chips*) -> pojedynki 1v1 z Bossami, budowanie talii i relikty modyfikujące stos.
+After the audit and **v2.5 (Milestone 1)** pass, the project runs on two tracks:
+- **Classic 2v2 (Counting):** cleaned, frozen 2v2 mode for friends using a **66-card deck** (45 base + 21 special, **7 active types**), with no bluff mode and no `K-for-K` trade, blitz turn timers (`Off / 5s / 10s`), dynamic bottom card nameplates, and a fair HP stake cap (`min(8, HP_A, HP_B)`).
+- **Solo Roguelike Deckbuilder (planned M2–M3):** FFA elimination tables for *Chips* leading into 1v1 Boss duels, deckbuilding, and stack-modifying relics.
 
-## Uruchomienie
+## Running the Game
 
-- **Z kodu źródłowego (GameMaker LTS 2026):**
-  1. Sklonuj repozytorium:
+- **From source (GameMaker LTS 2026):**
+  1. Clone the repository:
      ```powershell
      git clone https://github.com/squark420/cardbuster.git
      ```
-  2. Otwórz `Karcianka.yyp` w GameMaker LTS 2026 i uruchom (`F5`).
-  3. Przy kolejnych aktualizacjach wykonaj `git pull` w folderze projektu.
-- **Eksport standalone `.exe`:** świadomie odłożony do M3 (po aktywacji licencji eksportu/Steam).
+  2. Open `Karcianka.yyp` in GameMaker LTS 2026 and press `F5`.
+  3. Pull updates with `git pull` inside the project folder.
+- **Standalone `.exe` export:** deferred to M3 (after activating export/Steam license).
 
-## Tryby, talia i sterowanie
+## Modes, Deck & Controls
 
-- **Menu:** `GRAJ SOLO` (sojusznik `Bot_Tactical` vs 2 Safe Boty), `MULTIPLAYER` (TCP `6510`, LAN / Hamachi / Radmin VPN), `USTAWIENIA`, `WYJSCIE`.
-- **W lobby:** tryb **`Classic 2v2 (Liczenie)`**, 2 warianty startu (`Stawka HP 25 HP` / `Rotacyjny Kapitan 10 HP`), timer tury (**`Wyłączony / 5s / 10s`**), zarządzanie botami per slot (`+ BOT`, `BOT: SAFE` / `BOT: TAC`, `USUN`).
-- **Talia 66 kart (Continuous Shoe):**
-  - 45 bazowych (`[0×6, 1×10, 2×10, 3×10, 4×9]`, gdzie `0` daje `LIMIT +2` poza *Ciężkimi Zerami*),
-  - 21 specjalnych (7 typów): `Ciezka +5`, `Mnoznik x2`, `Redukcja -1`, `Cofniecie`, `Pol-Reset`, `Przymus x2`, `NULL`.
-  - *(5 kart: `Zacisk -2`, `Lustro`, `EMP`, `Odwrocenie`, `Przepiecie` wyłączono z Classic 2v2 i zachowano w archiwum pod M2 Roguelike.)*
-- **Skróty:** `1–6` zagraj kartę, `Spacja` gotowy (następna runda / rewanż), `Tab` Deck Tracker, `L` historia akcji, `H` ściąga zasad, `M` wyciszenie, `N` następny utwór, `F11` / `Alt+Enter` Borderless Fullscreen, `ESC` pauza i audio.
+- **Menu:** `PLAY SOLO` (ally `Bot_Tactical` vs 2 Safe Bots), `MULTIPLAYER` (TCP `6510`, LAN / Hamachi / Radmin VPN), `SETTINGS`, `EXIT`.
+- **Lobby:** **`Classic 2v2 (Counting)`**, 2 start variants (`HP Stake 25 HP` / `Rotating Captain 10 HP`), turn timer (**`Off / 5s / 10s`**), per-slot bot controls (`+ BOT`, `BOT: SAFE` / `BOT: TAC`, `REMOVE`).
+- **66-Card Deck (Continuous Shoe):**
+  - 45 base (`[0×6, 1×10, 2×10, 3×10, 4×9]`, where `0` grants `LIMIT +2` outside *Heavy Zeros*),
+  - 21 special (7 types): `Heavy +5`, `Mult x2`, `Reduce -1`, `Undo`, `Half-Reset`, `Force x2`, `NULL`.
+  - *(5 archived cards: `Clamp -2`, `Mirror`, `EMP`, `Reverse`, `Surge` are excluded from Classic 2v2 and preserved on disk for M2 Roguelike.)*
+- **Hotkeys:** `1–6` play card, `Space` ready (next round / rematch), `Tab` Deck Tracker, `L` action history, `H` rules guide, `M` mute, `N` next track, `F11` / `Alt+Enter` Borderless Fullscreen, `ESC` pause & audio.
 
-## Uwagi techniczne (v2.5)
+## Technical Notes (v2.5)
 
-- **Protokół sieciowy (`PROTOCOL_VERSION 4`):** autorytatywny listen-server TCP `6510`, lekkie pakiety `PKT_TIMER` i optymalizacja `server_broadcast_state()` (pojedynczy `net_deep_clone` tylko dla hosta).
-- **Rozdział Input / Render:** wejście i obsługa akcji działają w `scr_ui_input.gml` (`Step_0.gml`), natomiast `scr_ui_render_and_input.gml` (`Draw_64.gml`) odpowiada wyłącznie za renderowanie i rejestrowanie prostokątów aktywnej warstwy.
-- **Zapora Windows (Host przez Hamachi):**
+- **Network protocol (`PROTOCOL_VERSION 4`):** authoritative TCP `6510` listen server, lightweight `PKT_TIMER` packets, and single-clone host optimization in `server_broadcast_state()`.
+- **Modular 18-script architecture (zero monoliths, max 675 lines/file):**
+  - Core & data: `scr_constants`, `scr_modifiers`, `scr_deck_and_stack`
+  - Server & AI: `scr_server_logic`, `scr_server_net_and_view`, `scr_bot_ai`, `scr_net_transport`
+  - UI Input (in `Step_0`): `scr_ui_input`
+  - UI Pure Render (in `Draw_64`, zero input/network/mutation calls): `scr_ui_theme_and_display`, `scr_ui_widgets`, `scr_ui_menus_and_modals`, `scr_ui_table`, `scr_ui_table_panels`
+  - Visuals, Audio & Integration: `scr_card_visuals`, `scr_vfx_and_anim`, `scr_vfx_particles`, `scr_audio`, `scr_discord_rpc`
+- **Windows Firewall (Host over Hamachi):**
   ```powershell
   New-NetFirewallRule -DisplayName "Karcianka 2v2 TCP 6510" -Direction Inbound -Protocol TCP -LocalPort 6510 -Action Allow -Profile Any
   ```
 
-## Grafiki kart (`datafiles/cards/`)
+## Card Art (`datafiles/cards/`)
 
-14 plików PNG (`384×544` RGBA) ładowanych automatycznie przy starcie gry, z dynamicznym podpisem rysowanym w dolnym banerze karty. W v2.5 poprawiono `card_skip.png` (2 czerwone karty + `>>` zamiast mylącego `×2`).
+14 PNG files (`384×544` RGBA) auto-loaded on startup with dynamic bottom nameplate labels. In v2.5, `card_skip.png` was updated to show two crimson card silhouettes + `>>` (replacing the misleading `×2`).

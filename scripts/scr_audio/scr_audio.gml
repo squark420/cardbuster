@@ -36,12 +36,12 @@ function audio_build_playlist() {
 	music_tracks = [];
 	music_track_names = [];
 	var _candidates = [
-		{ name: "snd_music_theme", label: "Motyw 2" },
-		{ name: "snd_music_1",     label: "Motyw 1" },
-		{ name: "snd_music_3",     label: "Motyw 3" },
-		{ name: "snd_music_4",     label: "Motyw 4" },
-		{ name: "snd_music_5",     label: "Motyw 5" },
-		{ name: "snd_music_6",     label: "Motyw 6" }
+		{ name: "snd_music_theme", label: "Track 2" },
+		{ name: "snd_music_1",     label: "Track 1" },
+		{ name: "snd_music_3",     label: "Track 3" },
+		{ name: "snd_music_4",     label: "Track 4" },
+		{ name: "snd_music_5",     label: "Track 5" },
+		{ name: "snd_music_6",     label: "Track 6" }
 	];
 	for (var _i = 0; _i < array_length(_candidates); _i++) {
 		var _idx = asset_get_index(_candidates[_i].name);
@@ -64,7 +64,7 @@ function audio_build_playlist() {
 
 function audio_get_track_label() {
 	var _n = array_length(music_tracks);
-	if (_n <= 0) return "Brak utworow";
+	if (_n <= 0) return "No tracks";
 	var _i = clamp(music_track_idx, 0, _n - 1);
 	return music_track_names[_i] + " (" + string(_i + 1) + "/" + string(_n) + ")";
 }

@@ -1,4 +1,4 @@
-/// @description Constants, enums/macros, and card/mode/variant display helpers (v2.5 Classic 2v2)
+/// @description Constants, enums/macros, and English card/mode/variant display helpers (v2.5 Classic 2v2)
 
 #macro GAME_PORT_DEFAULT 6510
 #macro TEAM_START_HP 10
@@ -65,52 +65,52 @@
 
 function mode_get_name(_mode_id) {
 	switch (_mode_id) {
-		case MODE_COUNTING: return "Classic 2v2 (Liczenie)";
+		case MODE_COUNTING: return "Classic 2v2 (Counting)";
 	}
-	return "Classic 2v2 (Liczenie)";
+	return "Classic 2v2 (Counting)";
 }
 
 function mode_get_desc(_mode_id) {
 	switch (_mode_id) {
-		case MODE_COUNTING: return "Karty odkryte, trwala talia 66 kart (7 specjalek), Deck Tracker [Tab].";
+		case MODE_COUNTING: return "Face-up cards, persistent 66-card deck (7 specials), Deck Tracker [Tab].";
 	}
 	return "";
 }
 
 function start_variant_get_name(_var_id) {
 	switch (_var_id) {
-		case START_VAR_HP_STAKE:         return "Stawka HP (25 HP)";
-		case START_VAR_ROTATING_CAPTAIN: return "Rotacyjny Kapitan (10 HP)";
+		case START_VAR_HP_STAKE:         return "HP Stake (25 HP)";
+		case START_VAR_ROTATING_CAPTAIN: return "Rotating Captain (10 HP)";
 	}
-	return "Nieznany";
+	return "Unknown";
 }
 
 function start_variant_get_desc(_var_id) {
 	switch (_var_id) {
-		case START_VAR_HP_STAKE:         return "25 HP. Licytacja stawki +1..+8 HP dla przegranego rundy. Zwyciezca ustala limit i startera.";
-		case START_VAR_ROTATING_CAPTAIN: return "10 HP. Bez licytacji. Kapitan rotuje co runde i ustala limit oraz startera.";
+		case START_VAR_HP_STAKE:         return "25 HP. Bid +1..+8 HP stake added to round loser. Winner sets Limit and starter.";
+		case START_VAR_ROTATING_CAPTAIN: return "10 HP. No bidding. Captain rotates each round and sets Limit and starter.";
 	}
 	return "";
 }
 
 function card_get_title(_ctype) {
 	switch (_ctype) {
-		case CARD_NORMAL:         return "Wartosc";
-		case CARD_REVERSE:        return "Odwrocenie";
-		case CARD_MULTIPLIER:     return "Mnoznik x2";
-		case CARD_RESET:          return "Pol-Reset";
-		case CARD_HEAVY:          return "Ciezka +5";
-		case CARD_REDUCE:         return "Redukcja";
-		case CARD_UNDO:           return "Cofniecie";
-		case CARD_VIRTUAL_WEIGHT: return "Waga Cofn.";
-		case CARD_SKIP:           return "Przymus x2";
-		case CARD_CLAMP:          return "Zacisk -2";
-		case CARD_EMP:            return "Tlumik EMP";
-		case CARD_MIRROR:         return "Lustro";
-		case CARD_SURGE:          return "Przepiecie";
+		case CARD_NORMAL:         return "Value";
+		case CARD_REVERSE:        return "Reverse";
+		case CARD_MULTIPLIER:     return "Multiplier x2";
+		case CARD_RESET:          return "Half-Reset";
+		case CARD_HEAVY:          return "Heavy +5";
+		case CARD_REDUCE:         return "Reduce";
+		case CARD_UNDO:           return "Undo";
+		case CARD_VIRTUAL_WEIGHT: return "Undo Weight";
+		case CARD_SKIP:           return "Force x2";
+		case CARD_CLAMP:          return "Clamp -2";
+		case CARD_EMP:            return "EMP Jammer";
+		case CARD_MIRROR:         return "Mirror";
+		case CARD_SURGE:          return "Surge";
 		case CARD_NULL:           return "NULL";
 	}
-	return "Karta";
+	return "Card";
 }
 
 function card_get_plate_label(_card, _mod_id) {
@@ -118,33 +118,33 @@ function card_get_plate_label(_card, _mod_id) {
 		case CARD_NORMAL:
 			if (_card.weight == 0 && modifier_get(_mod_id).zero_override < 0) return "LIMIT +2";
 			return "";
-		case CARD_HEAVY:      return "CIEZKA +5";
-		case CARD_MULTIPLIER: return "MNOZNIK x2";
-		case CARD_REDUCE:     return "REDUKCJA";
-		case CARD_UNDO:       return "COFNIECIE";
-		case CARD_RESET:      return "POL-RESET";
-		case CARD_SKIP:       return "PRZYMUS x2";
+		case CARD_HEAVY:      return "HEAVY +5";
+		case CARD_MULTIPLIER: return "MULT x2";
+		case CARD_REDUCE:     return "REDUCE";
+		case CARD_UNDO:       return "UNDO";
+		case CARD_RESET:      return "HALF-RESET";
+		case CARD_SKIP:       return "FORCE x2";
 		case CARD_NULL:       return "NULL";
-		case CARD_REVERSE:    return "ODWROCENIE";
-		case CARD_CLAMP:      return "ZACISK -2";
-		case CARD_EMP:        return "TLUMIK EMP";
-		case CARD_MIRROR:     return "LUSTRO";
-		case CARD_SURGE:      return "PRZEPIECIE";
+		case CARD_REVERSE:    return "REVERSE";
+		case CARD_CLAMP:      return "CLAMP -2";
+		case CARD_EMP:        return "EMP";
+		case CARD_MIRROR:     return "MIRROR";
+		case CARD_SURGE:      return "SURGE";
 	}
 	return "";
 }
 
 function card_get_short_code(_ctype) {
 	switch (_ctype) {
-		case CARD_NORMAL:         return "BAZA";
-		case CARD_REVERSE:        return "ODWR";
+		case CARD_NORMAL:         return "BASE";
+		case CARD_REVERSE:        return "REV";
 		case CARD_MULTIPLIER:     return "x2";
 		case CARD_RESET:          return "1/2";
-		case CARD_HEAVY:          return "CIEZ";
+		case CARD_HEAVY:          return "HVY";
 		case CARD_REDUCE:         return "-1";
 		case CARD_UNDO:           return "UNDO";
-		case CARD_VIRTUAL_WEIGHT: return "WAGA";
-		case CARD_SKIP:           return "2xK";
+		case CARD_VIRTUAL_WEIGHT: return "WGT";
+		case CARD_SKIP:           return "2xP";
 		case CARD_CLAMP:          return "LIM-2";
 		case CARD_EMP:            return "EMP";
 		case CARD_MIRROR:         return "COPY";
@@ -185,44 +185,44 @@ function card_get_tooltip(_card, _mod_id, _rolled_weight = undefined) {
 	switch (_card.card_type) {
 		case CARD_NORMAL:
 			if (_card.weight == 0 && modifier_get(_mod_id).zero_override < 0) {
-				return "Zero (+2 Limit): dodaje 0 pkt i podnosi efektywny limit rundy o +2.";
+				return "Zero (+2 Limit): adds 0 pts and raises the effective round limit by +2.";
 			}
-			return "Karta Bazowa (" + _wtxt + " pkt): dodaje swoja wartosc do banku.";
+			return "Base Card (" + _wtxt + " pts): adds its value to the bank.";
 		case CARD_REVERSE:
-			return "Odwrocenie kolejki (waga: " + _wtxt + "): zmienia kierunek dokladania kart w rundzie.";
+			return "Reverse (weight: " + _wtxt + "): reverses turn direction for this round.";
 		case CARD_MULTIPLIER:
-			return "Mnoznik x2 (waga: " + _wtxt + "): podwaja wartosc punktowa kolejnej karty (kazdego typu).";
+			return "Multiplier x2 (weight: " + _wtxt + "): doubles the point value of the next card played.";
 		case CARD_RESET:
-			return "Pol-Reset (waga: " + _wtxt + "): dzieli bank na pol (floor(bank/2)) i dodaje swoja wage.";
+			return "Half-Reset (weight: " + _wtxt + "): halves the bank (floor(bank/2)) and adds its weight.";
 		case CARD_HEAVY:
-			return "Ciezka karta (baza: " + _wtxt + "): jesli po bazie <= limit, dodaje do +5 z soft-capem na limicie.";
+			return "Heavy +5 (base: " + _wtxt + "): if bank <= limit after base weight, adds up to +5 (soft-capped at limit).";
 		case CARD_REDUCE:
-			return "Redukcja (" + _wtxt + " pkt): bezpiecznie zmniejsza bank (Zwarcie zmienia znak na +).";
+			return "Reduce (" + _wtxt + " pts): safely lowers the bank (Short Circuit flips sign to +).";
 		case CARD_UNDO:
-			return "Cofniecie / Undo (waga: " + _wtxt + "): usuwa poprzednia aktywna karte ze stosu (nie cofa Przymusu x2).";
+			return "Undo (weight: " + _wtxt + "): removes the previous active card from the stack (does not undo Force x2).";
 		case CARD_SKIP:
-			return "Przymus x2 (waga: " + _wtxt + "): zmusza nastepnego gracza do zagrania 2 kart z rzedu (odbijalne drugim Przymusem).";
+			return "Force x2 (weight: " + _wtxt + "): forces the next player to play 2 cards in a row (reflectable by another Force x2).";
 		case CARD_CLAMP:
-			return "Zacisk (waga: " + _wtxt + "): obniza efektywny limit tej rundy o 2 (min. 1). Cofalne przez Undo.";
+			return "Clamp -2 (weight: " + _wtxt + "): lowers the effective round limit by 2 (min 1). Can be undone.";
 		case CARD_EMP:
-			return "Tlumik / EMP (waga: " + _wtxt + "): gasi efekt specjalny bezposrednio nastepnej karty.";
+			return "EMP Jammer (weight: " + _wtxt + "): jams the special effect of the immediately following card.";
 		case CARD_MIRROR:
-			return "Lustro (waga: " + _wtxt + "): kopiuje delte punktowa ostatniej aktywnej karty (pomija wage Cofniecia/Undo; 0 na starcie lub po Reset).";
+			return "Mirror (weight: " + _wtxt + "): copies the point delta of the last active card (skips Undo weight; 0 at start or after Reset).";
 		case CARD_SURGE:
 			if (_rolled_weight != undefined) {
-				return "Przepiecie (wynik rzutu: " + _wtxt + "): wylosowano przy zagraniu (deterministyczne dla Undo/Reveal).";
+				return "Surge (rolled: " + _wtxt + "): rolled on play (deterministic for Undo/Summary).";
 			}
-			return "Przepiecie 50/50 (baza: " + _wtxt + "): przy zagraniu losuje -2 lub +3 (Zwarcie: -2 -> +2).";
+			return "Surge 50/50 (base: " + _wtxt + "): rolls -2 or +3 on play (Short Circuit: -2 -> +2).";
 		case CARD_NULL:
-			return "NULL (" + _wtxt + " pkt): neutralna karta -- bezpiecznie oddaje ture bez zmiany limitu.";
+			return "NULL (" + _wtxt + " pts): neutral card -- safely passes your turn without changing the limit.";
 	}
 	return "";
 }
 
 function seat_get_team(_seat) {
-	return _seat mod 2; // 0,2 -> Druzyna A (0); 1,3 -> Druzyna B (1)
+	return _seat mod 2; // 0,2 -> Team A (0); 1,3 -> Team B (1)
 }
 
 function team_get_name(_team) {
-	return (_team == 0) ? "Druzyna A" : "Druzyna B";
+	return (_team == 0) ? "Team A" : "Team B";
 }

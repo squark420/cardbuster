@@ -1,9 +1,9 @@
 {
   "$GMScript":"v1",
-  "%Name":"scr_ui_render_and_input",
+  "%Name":"scr_ui_menus_and_modals",
   "isCompatibility":false,
   "isDnD":false,
-  "name":"scr_ui_render_and_input",
+  "name":"scr_ui_menus_and_modals",
   "parent":{
     "name":"Karcianka",
     "path":"Karcianka.yyp",

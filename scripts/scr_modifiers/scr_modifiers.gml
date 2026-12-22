@@ -1,4 +1,4 @@
-/// @description Modular environmental modifier registry (Spec v2)
+/// @description Modular environmental modifier registry (English)
 
 function mod_apply_special_echo(_w, _bonus) {
 	if (_bonus <= 0) return _w;
@@ -9,8 +9,8 @@ function modifiers_init() {
 	global.modifier_defs = [
 		{
 			mod_id: MOD_HOT_START,
-			name: "Goracy Start",
-			desc: "Bank startuje od 5 pkt, reka = 4 karty, min. limit = 10.",
+			name: "Hot Start",
+			desc: "Bank starts at 5 pts, hand size = 4 cards, min limit = 10.",
 			start_bank: 5,
 			start_hand_size: 4,
 			base_add: 0,
@@ -24,8 +24,8 @@ function modifiers_init() {
 		},
 		{
 			mod_id: MOD_HIGH_FLOOR,
-			name: "Wysoki Prog",
-			desc: "Minimalny limit rundy wynosi 14 pkt (dozwolony wybor: 14-20).",
+			name: "High Floor",
+			desc: "Minimum round limit is 14 pts (allowed range: 14-20).",
 			start_bank: 0,
 			start_hand_size: 6,
 			base_add: 0,
@@ -39,8 +39,8 @@ function modifiers_init() {
 		},
 		{
 			mod_id: MOD_HEAVY_ZEROS,
-			name: "Ciezkie Zera",
-			desc: "Karty bazowe o wartosci 0 licza sie w tej rundzie jako +2 pkt.",
+			name: "Heavy Zeros",
+			desc: "Base 0 cards count as +2 pts this round (no +2 Limit).",
 			start_bank: 0,
 			start_hand_size: 6,
 			base_add: 0,
@@ -54,8 +54,8 @@ function modifiers_init() {
 		},
 		{
 			mod_id: MOD_OVERLOAD,
-			name: "Przeciazenie",
-			desc: "Przy ciezkim przekroczeniu limitu (2 HP bazy) obrazenia rosna o +1 HP.",
+			name: "Overload",
+			desc: "Heavy limit breach (base dmg >= 2 HP) deals +1 bonus HP.",
 			start_bank: 0,
 			start_hand_size: 6,
 			base_add: 0,
@@ -69,8 +69,8 @@ function modifiers_init() {
 		},
 		{
 			mod_id: MOD_SHORT_CIRCUIT,
-			name: "Zwarcie",
-			desc: "Wszystkie ujemne wagi kart zmieniaja znak na dodatni (np. Redukcja -1 -> +1).",
+			name: "Short Circuit",
+			desc: "All negative card weights flip to positive (e.g. Reduce -1 -> +1).",
 			start_bank: 0,
 			start_hand_size: 6,
 			base_add: 0,
@@ -84,8 +84,8 @@ function modifiers_init() {
 		},
 		{
 			mod_id: MOD_SPECIAL_ECHO,
-			name: "Echo Specjalek",
-			desc: "Wszystkie karty specjalne zwiekszaja wartosc bezwzgledna wagi o 1 (|w|+1, np. -1->-2, 0->+1).",
+			name: "Special Echo",
+			desc: "All special cards increase absolute weight by 1 (|w|+1, e.g. -1->-2, 0->+1).",
 			start_bank: 0,
 			start_hand_size: 6,
 			base_add: 0,

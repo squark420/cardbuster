@@ -29,7 +29,7 @@ function net_init() {
 	net_client_sock = -1;
 	net_pending_sockets = [];
 	my_seat = -1;
-	local_nick = "Gracz_" + string(irandom_range(100, 999));
+	local_nick = "Player_" + string(irandom_range(100, 999));
 	connect_ip = "127.0.0.1";
 	connect_port_str = string(GAME_PORT_DEFAULT);
 	status_banner = "";
@@ -103,7 +103,7 @@ function net_start_host(_port) {
 	net_close_all();
 	var _srv = network_create_server(network_socket_tcp, _port, 8);
 	if (_srv < 0) {
-		status_banner = "Blad: nie mozna otworzyc serwera TCP na porcie " + string(_port);
+		status_banner = "Error: could not open TCP server on port " + string(_port);
 		return false;
 	}
 	net_server_sock = _srv;
@@ -111,7 +111,7 @@ function net_start_host(_port) {
 	is_connected = true;
 	server_init_match(local_nick);
 	my_seat = 0;
-	status_banner = "Hostujesz na porcie " + string(_port);
+	status_banner = "Hosting on port " + string(_port);
 	server_broadcast_state();
 	return true;
 }
@@ -121,13 +121,13 @@ function net_start_client(_ip, _port) {
 	net_close_all();
 	var _sock = network_create_socket(network_socket_tcp);
 	if (_sock < 0) {
-		status_banner = "Blad tworzenia gniazda TCP.";
+		status_banner = "Error creating TCP socket.";
 		return false;
 	}
 	net_client_sock = _sock;
 	is_host = false;
 	is_connected = false;
-	status_banner = "Laczenie z " + _ip + ":" + string(_port) + "...";
+	status_banner = "Connecting to " + _ip + ":" + string(_port) + "...";
 	network_connect_async(_sock, _ip, _port);
 	return true;
 }
@@ -182,20 +182,20 @@ function net_handle_async_event() {
 			var _ok = async_load[? "succeeded"];
 			if (_ok) {
 				is_connected = true;
-				status_banner = "Polaczono, wysylanie nicku...";
+				status_banner = "Connected, sending nickname...";
 				net_send_packet(net_client_sock, {
 					pkt_type: PKT_HELLO,
 					protocol_version: PROTOCOL_VERSION,
 					nick: local_nick
 				});
 			} else {
-				status_banner = "Nie udalo sie polaczyc z serwerem.";
+				status_banner = "Failed to connect to host.";
 				net_close_all();
 			}
 			return;
 		}
 		if (_ev_type == network_type_disconnect) {
-			status_banner = "Rozlaczono z hostem.";
+			status_banner = "Disconnected from host.";
 			net_close_all();
 			return;
 		}
@@ -222,10 +222,10 @@ function client_handle_network_packet(_pkt) {
 			if (variable_struct_exists(_pkt, "nick")) {
 				local_nick = _pkt.nick;
 			}
-			status_banner = _pkt.reconnected ? "Powrot do meczu!" : "Dolaczono do lobby.";
+			status_banner = _pkt.reconnected ? "Reconnected to match!" : "Joined the lobby.";
 			break;
 		case PKT_REJECT:
-			status_banner = "Odrzucono: " + string(_pkt.reason);
+			status_banner = "Rejected: " + string(_pkt.reason);
 			net_close_all();
 			break;
 		case PKT_STATE:
