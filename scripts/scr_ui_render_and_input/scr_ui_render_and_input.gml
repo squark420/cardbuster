@@ -119,6 +119,8 @@ function ui_init() {
 	ui_history_open = false; // collapsed by default
 	ui_music_dragging = false;
 	ui_volume_dragging = false;
+	ui_hovered_btn_prev = "";
+	ui_hovered_btn_curr = "";
 	ui_input_blocked = false;
 	ui_deck_tracker_open = false;
 	ui_mc_cache = undefined;
@@ -455,6 +457,7 @@ function ui_draw_button(_x, _y, _w, _h, _label, _enabled, _bg_col, _border_col) 
 	var _sc = min(1.0, max(0.5, (_w - 14) / max(1, ui_str_w(_label))));
 	ui_text_sc(_x + _w * 0.5, _y + _h * 0.5, _label, _sc, _sc, 0);
 
+	if (_hov) ui_hovered_btn_curr = string(_x) + "_" + string(_y) + "_" + string(_label);
 	if (_clicked) sfx_click_ui();
 	return _clicked;
 }
@@ -478,6 +481,7 @@ function ui_draw_button_fit(_x, _y, _w, _h, _label, _enabled, _bg_col, _border_c
 	var _sc = min(1.0, max(0.3, (_w - 12) / max(1, ui_str_w(_label))));
 	ui_text_sc(_x + _w * 0.5, _y + _h * 0.5, _label, _sc, _sc, 0);
 
+	if (_hov) ui_hovered_btn_curr = string(_x) + "_" + string(_y) + "_" + string(_label);
 	if (_clicked) sfx_click_ui();
 	return _clicked;
 }
@@ -511,6 +515,7 @@ function ui_draw_menu_btn(_x, _y, _w, _h, _label, _bg_col, _brd_col, _accent_col
 	// Right chevron
 	ui_draw_vector_icon("chevron", _x + _w - 26 + (_hov ? 3 : 0), _y + _h * 0.5, _accent_col, _accent_col);
 
+	if (_hov) ui_hovered_btn_curr = "menu_" + string(_x) + "_" + string(_y) + "_" + string(_label);
 	if (_clicked) sfx_click_ui();
 	return _clicked;
 }
@@ -716,8 +721,11 @@ function ui_draw_audio_sliders(_sx, _sy, _sw, _gap_y) {
 		ui_music_dragging = true;
 	}
 	if (ui_music_dragging) {
-		if (mouse_check_button(mb_left)) audio_set_music_volume(clamp((_mx - _sx) / _sw, 0, 1));
-		else ui_music_dragging = false;
+		if (mouse_check_button(mb_left)) audio_set_music_volume(clamp((_mx - _sx) / _sw, 0, 1), false);
+		else {
+			ui_music_dragging = false;
+			audio_save_settings();
+		}
 	}
 	draw_set_color(make_color_rgb(20, 26, 38));
 	draw_rectangle(_sx, _sy, _sx + _sw, _sy + _sh, false);
@@ -741,9 +749,10 @@ function ui_draw_audio_sliders(_sx, _sy, _sw, _gap_y) {
 		ui_volume_dragging = true;
 	}
 	if (ui_volume_dragging) {
-		if (mouse_check_button(mb_left)) audio_set_sfx_volume(clamp((_mx - _sx) / _sw, 0, 1));
+		if (mouse_check_button(mb_left)) audio_set_sfx_volume(clamp((_mx - _sx) / _sw, 0, 1), false);
 		else {
 			ui_volume_dragging = false;
+			audio_save_settings();
 			sfx_click_ui();
 		}
 	}
@@ -823,16 +832,19 @@ function ui_draw_settings_modal(_in_match) {
 			esc_menu_open = false;
 			ui_music_dragging = false;
 			ui_volume_dragging = false;
+			sfx_modal_close();
 		}
 		if (ui_draw_button(_px + 28, _py + 444, _pw - 56, 42, "WYJDZ DO MENU GLOWNEGO", true, make_color_rgb(30, 10, 17), ui_col_crimson())) {
 			net_close_all();
 			esc_menu_open = false;
+			sfx_modal_close();
 		}
 	} else {
 		if (ui_draw_button(_px + 28, _py + 378, _pw - 56, 36, "ZAMKNIJ", true, make_color_rgb(12, 32, 46), ui_col_cyan())) {
 			ui_menu_modal = "";
 			ui_music_dragging = false;
 			ui_volume_dragging = false;
+			sfx_modal_close();
 		}
 	}
 }
@@ -891,6 +903,7 @@ function ui_draw_multiplayer_modal() {
 	if (ui_draw_button(_px + 28, _py + _ph - 56, _pw - 56, 38, "WROC", true, ui_col_elev(), ui_col_brd_hi())) {
 		ui_menu_modal = "";
 		ui_focus_field = "";
+		sfx_modal_close();
 	}
 }
 
@@ -949,10 +962,12 @@ function ui_draw_menu() {
 	if (ui_draw_menu_btn(_bx, _by + (_bh + _bgap) * 1, _bw, _bh, "MULTIPLAYER", ui_col_elev(),              ui_col_brd_hi(),  ui_col_txt_sec(), ui_col_txt())) {
 		ui_menu_modal = "multiplayer";
 		ui_focus_field = "";
+		sfx_modal_open();
 	}
 	if (ui_draw_menu_btn(_bx, _by + (_bh + _bgap) * 2, _bw, _bh, "USTAWIENIA",  ui_col_elev(),              ui_col_brd_hi(),  ui_col_txt_sec(), ui_col_txt())) {
 		ui_menu_modal = "settings";
 		ui_focus_field = "";
+		sfx_modal_open();
 	}
 	if (ui_draw_menu_btn(_bx, _by + (_bh + _bgap) * 3, _bw, _bh, "WYJSCIE",     make_color_rgb(24, 10, 16), ui_col_crimson(), ui_col_crimson(), make_color_rgb(242, 186, 198))) {
 		game_end();
@@ -1336,17 +1351,21 @@ function ui_draw_top_hud(_st) {
 	}
 	if (ui_draw_hud_icon_btn(324, 11, 34, "help", ui_help_open, ui_col_cyan(), ui_col_txt(), "Sciaga zasad")) {
 		ui_help_open = !ui_help_open;
+		if (ui_help_open) sfx_modal_open(); else sfx_modal_close();
 	}
 	if (ui_draw_hud_icon_btn(366, 11, 34, "history", ui_history_open, ui_col_cyan(), ui_col_cyan(), "Historia akcji")) {
 		ui_history_open = !ui_history_open;
+		if (ui_history_open) sfx_modal_open(); else sfx_modal_close();
 	}
 
 	var _deck_tip = (_st.mode_id == MODE_COUNTING) ? "Deck Tracker" : "Karty w rundzie";
 	if (ui_draw_hud_icon_btn(922, 11, 34, "deck", ui_deck_tracker_open, ui_col_cyan(), ui_col_cyan(), _deck_tip)) {
 		ui_deck_tracker_open = !ui_deck_tracker_open;
+		if (ui_deck_tracker_open) sfx_modal_open(); else sfx_modal_close();
 	}
 	if (ui_draw_hud_icon_btn(964, 11, 34, "menu", esc_menu_open, ui_col_cyan(), ui_col_txt(), "Pauza i ustawienia")) {
 		esc_menu_open = !esc_menu_open;
+		if (esc_menu_open) sfx_modal_open(); else sfx_modal_close();
 	}
 
 	// Center round meta + Modifier pill
@@ -2521,6 +2540,7 @@ function ui_draw_all() {
 	ui_tooltip_text = "";
 	ui_tooltip_anchor_mode = 0;
 	ui_tooltip_fixed_title = "";
+	ui_hovered_btn_curr = "";
 	ui_update_window_caption();
 
 	var _tdim = ui_get_target_render_dims();
@@ -2571,6 +2591,10 @@ function ui_draw_all() {
 	}
 
 	ui_draw_tooltip();
+	if (ui_hovered_btn_curr != "" && ui_hovered_btn_curr != ui_hovered_btn_prev) {
+		sfx_hover_ui_btn();
+	}
+	ui_hovered_btn_prev = ui_hovered_btn_curr;
 	matrix_set(matrix_world, matrix_build_identity());
 	matrix_set(matrix_view, _prev_view);
 	surface_reset_target();

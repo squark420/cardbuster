@@ -442,8 +442,10 @@ function anim_trigger_round_finale(_st) {
 	var _rev = _st.last_reveal;
 	var _eff_lim = variable_struct_exists(_rev, "effective_limit") ? _rev.effective_limit : _rev.round_limit;
 	var _is_bust = (!_rev.is_false_check && _rev.final_bank > _eff_lim);
+	var _my_team = seat_get_team(_st.your_seat);
+	var _won_round = (_rev.losing_team != _my_team);
 	if (_st.phase == PHASE_GAME_OVER) {
-		sfx_match_result(seat_get_team(_st.your_seat) == _st.winner_team);
+		sfx_match_result(_my_team == _st.winner_team);
 	} else if (_is_bust) {
 		var _tc_fin = ui_get_table_center();
 		anim_add_shake(9.5, 24);
@@ -451,13 +453,14 @@ function anim_trigger_round_finale(_st) {
 		part_particles_create(ps_gui_over, _tc_fin.cx, _tc_fin.cy, pt_bust_spark, 45);
 		sfx_bust_explosion();
 	} else {
-		sfx_play(snd_fx_heavy, 0.78, 0.90, 0);
+		sfx_round_result(_won_round, _rev.is_false_check);
 	}
 
 	// Team HP damage flash + lerp + floater
 	var _lt = _rev.losing_team;
 	var _dmg = _rev.total_dmg;
 	if (_lt >= 0 && _lt <= 1 && _dmg > 0) {
+		sfx_hp_damage(_dmg, (_st.phase == PHASE_GAME_OVER) ? 10 : ((_is_bust || _rev.is_false_check) ? 6 : 2));
 		ui_hp_target[_lt] = _st.team_hp[_lt];
 		ui_hp_white_flash[_lt] = 1.0;
 		var _hpos = ui_get_hp_floater_pos(_lt);
@@ -499,10 +502,39 @@ function anim_on_state_received(_prev, _next) {
 
 	// Sync HP bars when entering Lobby or a fresh match
 	if (_next.phase == PHASE_LOBBY) {
+		if (_prev != undefined && _prev.phase == PHASE_LOBBY) {
+			var _c_prev = 0, _c_next = 0;
+			for (var _lj = 0; _lj < 4; _lj++) {
+				if (_prev.players[_lj].connected) _c_prev++;
+				if (_next.players[_lj].connected) _c_next++;
+			}
+			if (_c_next > _c_prev) sfx_lobby_join();
+		}
 		anim_reset_match();
 		ui_hp_lerp = [_next.team_hp[0], _next.team_hp[1]];
 		ui_hp_target = [_next.team_hp[0], _next.team_hp[1]];
 		return;
+	}
+
+	// Pause / Resume multiplayer SFX triggers
+	if (_prev != undefined && _prev.phase != PHASE_LOBBY && _prev.match_paused != _next.match_paused) {
+		if (_next.match_paused) sfx_match_pause();
+		else sfx_match_resume();
+	}
+
+	// Limit lock-in SFX (PHASE_SET_LIMIT -> PHASE_PLAY)
+	if (_prev != undefined && _prev.phase == PHASE_SET_LIMIT && _next.phase == PHASE_PLAY) {
+		sfx_limit_set();
+	}
+
+	// Rematch vote confirmation SFX (PHASE_GAME_OVER)
+	if (_prev != undefined && _prev.phase == PHASE_GAME_OVER && _next.phase == PHASE_GAME_OVER) {
+		var _rv_prev = 0, _rv_next = 0;
+		for (var _rv = 0; _rv < 4; _rv++) {
+			if (_prev.players[_rv].ready_next) _rv_prev++;
+			if (_next.players[_rv].ready_next) _rv_next++;
+		}
+		if (_rv_next > _rv_prev) sfx_rematch_vote();
 	}
 
 	if (_prev == undefined || _prev.phase == PHASE_LOBBY) {
@@ -554,7 +586,7 @@ function anim_on_state_received(_prev, _next) {
 			var _dpos_r = ui_get_deck_icon_pos();
 			array_push(fx_popups, { px: _dpos_r.cx, py: _dpos_r.cy, txt: "PRZETASOWANIE!", col: make_color_rgb(120, 225, 255), life: 56 });
 			if (_next.round_number == _prev.round_number) {
-				sfx_round_deal();
+				sfx_deck_reshuffle();
 			}
 		}
 	}
@@ -738,9 +770,23 @@ function anim_step() {
 		global.gui_shake_y = 0;
 	}
 
-	// Dynamic music ducking during SPRAWDZAM intro / sequential Reveal
-	var _want_duck = (sprawdzam_intro_timer > 0) || (reveal_active && !reveal_finale_done);
-	audio_set_music_duck(_want_duck ? 0.50 : 1.0);
+	// Dynamic music ducking, LPF2 cutoff, state & tension layer
+	var _is_paused_ui = esc_menu_open || (variable_instance_exists(id, "ui_menu_modal") && ui_menu_modal != "");
+	var _is_reveal_tense = (sprawdzam_intro_timer > 0) || (reveal_active && !reveal_finale_done);
+	var _in_active_play = (is_connected && client_state != undefined && client_state.phase >= PHASE_BIDDING && client_state.phase <= PHASE_REVEAL);
+	audio_set_music_duck(_is_reveal_tense ? 0.50 : 1.0);
+	audio_set_music_lpf(_is_paused_ui ? 850.0 : (_is_reveal_tense ? 1400.0 : 20000.0));
+	if (!is_connected || client_state == undefined || client_state.phase == PHASE_LOBBY || client_state.phase == PHASE_GAME_OVER) {
+		audio_set_music_state("MENU");
+	} else if (_is_reveal_tense) {
+		audio_set_music_state("REVEAL");
+	} else if (bank_risk_lerp > 0.35) {
+		audio_set_music_state("TENSION");
+	} else {
+		audio_set_music_state("TABLE");
+	}
+	var _t_amb = _in_active_play ? (_is_reveal_tense ? 0.85 : bank_risk_lerp) : 0.0;
+	audio_set_tension(_t_amb);
 
 	// Freeze-frame pause (Trigger 4.2)
 	if (freeze_frames > 0) {
@@ -848,6 +894,7 @@ function anim_step() {
 					if (!_fc_sup && _fc.card_data.card_type == CARD_NORMAL && _fc.card_data.weight == 0 && client_state != undefined && client_state.mode_id == MODE_COUNTING && modifier_get(client_state.mod_id).zero_override < 0) {
 						var _lp_z = ui_get_limit_popup_pos();
 						clamp_pop_alpha = 1.0;
+						sfx_zero_boost(_fc_pan);
 						array_push(fx_popups, { px: _lp_z.cx, py: _lp_z.cy, txt: "+2 LIMIT", col: make_color_rgb(100, 240, 175), life: 48 });
 					}
 				}

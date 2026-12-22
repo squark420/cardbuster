@@ -10,7 +10,7 @@
   "compression":2,
   "compressionQuality":4,
   "conversionMode":0,
-  "duration":0.5,
+  "duration":1.710,
   "exportDir":"",
   "name":"snd_match_win",
   "parent":{

@@ -20,31 +20,39 @@ if (ui_focus_field == "" && is_connected && client_state != undefined && keyboar
 		esc_menu_open = false;
 		ui_music_dragging = false;
 		ui_volume_dragging = false;
+		sfx_modal_open();
+	} else {
+		sfx_modal_close();
 	}
 }
 
 if (ui_focus_field == "" && is_connected && client_state != undefined && client_state.phase >= PHASE_BIDDING && client_state.phase <= PHASE_PLAY && keyboard_check_pressed(ord("L"))) {
 	ui_history_open = !ui_history_open;
+	if (ui_history_open) sfx_modal_open(); else sfx_modal_close();
 }
 
 if (is_connected && client_state != undefined && (client_state.mode_id == MODE_COUNTING || client_state.mode_id == MODE_BLUFF) && client_state.phase >= PHASE_BIDDING && client_state.phase <= PHASE_PLAY && keyboard_check_pressed(vk_tab)) {
 	ui_deck_tracker_open = !ui_deck_tracker_open;
+	if (ui_deck_tracker_open) sfx_modal_open(); else sfx_modal_close();
 }
 
 if (keyboard_check_pressed(vk_escape)) {
 	if (is_connected && client_state != undefined) {
 		if (ui_help_open) {
 			ui_help_open = false;
+			sfx_modal_close();
 		} else {
 			esc_menu_open = !esc_menu_open;
 			ui_music_dragging = false;
 			ui_volume_dragging = false;
+			if (esc_menu_open) sfx_modal_open(); else sfx_modal_close();
 		}
 	} else if (ui_menu_modal != "") {
 		ui_menu_modal = "";
 		ui_focus_field = "";
 		ui_music_dragging = false;
 		ui_volume_dragging = false;
+		sfx_modal_close();
 	}
 }
 

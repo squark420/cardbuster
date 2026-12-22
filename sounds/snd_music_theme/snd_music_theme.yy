@@ -10,7 +10,7 @@
   "compression":3,
   "compressionQuality":4,
   "conversionMode":0,
-  "duration":180.0,
+  "duration":236.64,
   "exportDir":"",
   "name":"snd_music_theme",
   "parent":{
@@ -21,6 +21,6 @@
   "resourceType":"GMSound",
   "resourceVersion":"2.0",
   "sampleRate":44100,
-  "soundFile":"snd_music_theme.mp3",
+  "soundFile":"snd_music_theme.ogg",
   "volume":1.0,
 }

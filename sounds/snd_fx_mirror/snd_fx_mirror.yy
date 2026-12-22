@@ -10,7 +10,7 @@
   "compression":2,
   "compressionQuality":4,
   "conversionMode":0,
-  "duration":0.5,
+  "duration":0.700,
   "exportDir":"",
   "name":"snd_fx_mirror",
   "parent":{

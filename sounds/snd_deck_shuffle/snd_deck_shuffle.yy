@@ -10,7 +10,7 @@
   "compression":2,
   "compressionQuality":4,
   "conversionMode":0,
-  "duration":0.5,
+  "duration":1.250,
   "exportDir":"",
   "name":"snd_deck_shuffle",
   "parent":{
