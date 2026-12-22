@@ -87,7 +87,7 @@ function start_variant_get_name(_var_id) {
 
 function start_variant_get_desc(_var_id) {
 	switch (_var_id) {
-		case START_VAR_HP_STAKE:         return "25 HP. Bid +1..+8 HP stake added to round loser. Winner sets Limit and starter.";
+		case START_VAR_HP_STAKE:         return "25 HP. Bid +1..+8 HP stake (cap: min team HP) added to round loser. Winner sets Limit and starter.";
 		case START_VAR_ROTATING_CAPTAIN: return "10 HP. No bidding. Captain rotates each round and sets Limit and starter.";
 	}
 	return "";
