@@ -1,5 +1,7 @@
 # GameMaker build artifacts & local config
 output/
+export/
+Cardbuster_*.zip
 *.yyp.bak
 *.user
 settings.ini
