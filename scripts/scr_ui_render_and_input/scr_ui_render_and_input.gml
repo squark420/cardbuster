@@ -1388,7 +1388,7 @@ function ui_draw_top_hud(_st) {
 	draw_set_halign(fa_center);
 	draw_set_valign(fa_top);
 	draw_set_color(ui_col_txt_sec());
-	ui_text(640, 7, "RUNDA " + string(_st.round_number) + "  |  " + string_upper(mode_get_name(_st.mode_id)));
+	ui_text(640, 7, "RUNDA " + string(_st.round_number));
 
 	var _mod_txt = string_upper(_mdef.name);
 	if (_st.turn_timer_sec > 0) _mod_txt += "  |  " + string(max(0, _st.timer_sec_left)) + "s";
@@ -1689,24 +1689,25 @@ function ui_draw_action_bar(_st) {
 
 	if (_st.phase == PHASE_BIDDING) {
 		if (_st.active_seat == _me) {
+			var _my_hp = max(0, _st.team_hp[seat_get_team(_me)]);
 			var _min_s = _st.current_bid + 1;
-			ui_bid_input = clamp(ui_bid_input, min(_min_s, STAKE_MAX), STAKE_MAX);
+			ui_bid_input = clamp(ui_bid_input, min(_min_s, max(1, _my_hp)), max(1, _my_hp));
 			draw_set_color(ui_col_cyan());
-			ui_text(_bx + 16, _mid_y, "STAWKA (+" + string(_st.current_bid) + " / +" + string(STAKE_MAX) + "):");
+			ui_text(_bx + 16, _mid_y, "STAWKA (+" + string(_st.current_bid) + " / +" + string(_my_hp) + "):");
 
-			if (_min_s <= STAKE_MAX) {
+			if (_min_s <= _my_hp) {
 				if (ui_draw_button(_bx + 184, _by + 9, 34, 30, "-", ui_bid_input > _min_s, ui_col_surf(), ui_col_brd_hi())) ui_bid_input--;
 				draw_set_font(ui_font_lg);
 				draw_set_halign(fa_center);
 				draw_set_color(ui_col_txt());
 				ui_text(_bx + 242, _mid_y, "+" + string(ui_bid_input));
-				if (ui_draw_button(_bx + 266, _by + 9, 34, 30, "+", ui_bid_input < STAKE_MAX, ui_col_surf(), ui_col_brd_hi())) ui_bid_input++;
+				if (ui_draw_button(_bx + 266, _by + 9, 34, 30, "+", ui_bid_input < _my_hp, ui_col_surf(), ui_col_brd_hi())) ui_bid_input++;
 				if (ui_draw_button(_bx + 314, _by + 8, 224, 32, "LICYTUJ (+" + string(ui_bid_input) + " HP)", true, make_color_rgb(28, 15, 34), ui_col_magenta())) {
 					net_client_send_action({ kind: "BID_RAISE", amount: ui_bid_input });
 				}
 			} else {
 				draw_set_color(ui_col_txt_sec());
-				ui_text(_bx + 184, _mid_y, "Osiagnieto max stawke +" + string(STAKE_MAX) + " HP");
+				ui_text(_bx + 184, _mid_y, "Brak HP na przebicie (max +" + string(_my_hp) + " HP)");
 			}
 			if (ui_draw_button(_bx + _bw - 134, _by + 8, 120, 32, "PAS", true, make_color_rgb(36, 11, 19), ui_col_crimson())) {
 				net_client_send_action({ kind: "BID_PASS" });

@@ -260,16 +260,19 @@ function client_apply_state(_state) {
 	var _min_lim = modifier_get_min_limit(_mid);
 	var _max_lim = modifier_get_max_limit(_mid);
 
+	var _my_hp_bid = (variable_struct_exists(_state, "team_hp") && variable_struct_exists(_state, "your_seat") && _state.your_seat >= 0)
+		? max(0, _state.team_hp[seat_get_team(_state.your_seat)]) : 25;
+
 	if (_phase_changed || _seat_changed) {
 		ui_selected_uids = [];
 		ui_starter_choice = 0;
 		var _cb = variable_struct_exists(_state, "current_bid") ? _state.current_bid : 0;
-		ui_bid_input = clamp(_cb + 1, 1, STAKE_MAX);
+		ui_bid_input = clamp(_cb + 1, min(1, _my_hp_bid), max(1, _my_hp_bid));
 		ui_limit_input = clamp(14, _min_lim, _max_lim);
 		if (variable_struct_exists(_state, "phase")) local_prev_phase = _state.phase;
 		if (variable_struct_exists(_state, "your_seat")) local_prev_seat = _state.your_seat;
 	} else if (variable_struct_exists(_state, "phase") && _state.phase == PHASE_BIDDING) {
-		ui_bid_input = clamp(ui_bid_input, min(STAKE_MAX, _state.current_bid + 1), STAKE_MAX);
+		ui_bid_input = clamp(ui_bid_input, min(_state.current_bid + 1, max(1, _my_hp_bid)), max(1, _my_hp_bid));
 	}
 	if (_trade_stage_changed) {
 		ui_selected_uids = [];

@@ -371,7 +371,7 @@ function server_start_round() {
 		srv.current_bid = 0;
 		srv.active_seat = srv.round_starter;
 		srv.phase = PHASE_BIDDING;
-		server_push_log("Runda " + string(srv.round_number) + " (" + _mdef.name + ") - Stawka HP (+1..+" + string(STAKE_MAX) + ").");
+		server_push_log("Runda " + string(srv.round_number) + " (" + _mdef.name + ") - Licytacja stawki HP. Zaczyna: " + srv.seats[srv.round_starter].nick + ".");
 	}
 	server_reset_turn_timer();
 }
@@ -443,7 +443,8 @@ function server_advance_bidding_turn() {
 		server_enter_semi_trade();
 		return;
 	}
-	if ((_alive_count == 1 && srv.bid_winner == _last_alive) || (srv.bid_winner >= 0 && srv.current_bid >= STAKE_MAX)) {
+	var _enemy_hp = (srv.bid_winner >= 0) ? srv.team_hp[1 - seat_get_team(srv.bid_winner)] : 999999;
+	if ((_alive_count == 1 && srv.bid_winner == _last_alive) || (srv.bid_winner >= 0 && srv.current_bid > _enemy_hp)) {
 		server_enter_semi_trade();
 		return;
 	}
@@ -765,13 +766,14 @@ function server_handle_action(_seat, _act) {
 		return;
 	}
 
-	// Bidding phase (HP Stake upward +1..+STAKE_MAX)
+	// Bidding phase (HP Stake upward, capped at bidder team's current HP)
 	if (srv.phase == PHASE_BIDDING) {
 		if (_seat != srv.active_seat) return;
 		if (_kind == "BID_RAISE") {
 			if (!variable_struct_exists(_act, "amount") || !is_numeric(_act.amount) || is_bool(_act.amount)) return;
 			var _amt = floor(_act.amount);
-			if (_amt > srv.current_bid && _amt >= 1 && _amt <= STAKE_MAX) {
+			var _own_hp = max(0, srv.team_hp[seat_get_team(_seat)]);
+			if (_amt > srv.current_bid && _amt >= 1 && _amt <= _own_hp) {
 				srv.current_bid = _amt;
 				srv.bid_winner = _seat;
 				server_push_log(srv.seats[_seat].nick + " podbija stawke: +" + string(_amt) + " HP.");
@@ -1263,6 +1265,8 @@ function server_bot_tactical_bid(_seat) {
 	else if (_hs.rating >= 64) _max_bid = min(STAKE_MAX, 5);
 	else if (_hs.rating >= 54) _max_bid = min(STAKE_MAX, 3);
 	else if (_hs.rating >= 46) _max_bid = 1;
+	var _own_hp_b = max(0, srv.team_hp[seat_get_team(_seat)]);
+	_max_bid = min(_max_bid, _own_hp_b);
 	if (srv.current_bid < _max_bid) {
 		return { kind: "BID_RAISE", amount: srv.current_bid + 1 };
 	}
