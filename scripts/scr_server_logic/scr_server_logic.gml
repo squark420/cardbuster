@@ -673,13 +673,58 @@ function server_handle_action(_seat, _act) {
 			server_broadcast_state();
 			return;
 		}
+		if (_kind == "ADD_BOT" && _is_host_sender) {
+			if (!variable_struct_exists(_act, "target_seat") || !is_numeric(_act.target_seat) || is_bool(_act.target_seat)) return;
+			var _tseat_b = floor(_act.target_seat);
+			if (_tseat_b >= 0 && _tseat_b < 4 && !srv.seats[_tseat_b].connected) {
+				var _default_style = (_tseat_b == ((srv.host_seat + 2) mod 4)) ? "tactical" : "safe";
+				var _bstyle = (variable_struct_exists(_act, "bot_style") && (_act.bot_style == "tactical" || _act.bot_style == "safe")) ? _act.bot_style : _default_style;
+				var _base_bnick = (_bstyle == "tactical") ? "Bot_Tactical" : "Bot_Safe";
+				var _bnick = server_make_unique_nick(_base_bnick);
+				srv.seats[_tseat_b] = {
+					connected: true, sock_id: -1, is_host_seat: false, is_bot: true, bot_style: _bstyle, nick: _bnick,
+					hand: [], ready_next: false
+				};
+				srv.log_msg = "Dodano " + _bnick + " na Miejsce " + string(_tseat_b + 1) + ".";
+				server_broadcast_state();
+			}
+			return;
+		}
+		if (_kind == "REMOVE_BOT" && _is_host_sender) {
+			if (!variable_struct_exists(_act, "target_seat") || !is_numeric(_act.target_seat) || is_bool(_act.target_seat)) return;
+			var _tseat_r = floor(_act.target_seat);
+			if (_tseat_r >= 0 && _tseat_r < 4 && srv.seats[_tseat_r].connected && srv.seats[_tseat_r].is_bot) {
+				var _old_bnick = srv.seats[_tseat_r].nick;
+				srv.seats[_tseat_r] = {
+					connected: false, sock_id: -1, is_host_seat: false, is_bot: false, bot_style: "", nick: "",
+					hand: [], ready_next: false
+				};
+				srv.log_msg = "Usunieto bota " + _old_bnick + " z Miejsca " + string(_tseat_r + 1) + ".";
+				server_broadcast_state();
+			}
+			return;
+		}
+		if (_kind == "CYCLE_BOT_STYLE" && _is_host_sender) {
+			if (!variable_struct_exists(_act, "target_seat") || !is_numeric(_act.target_seat) || is_bool(_act.target_seat)) return;
+			var _tseat_c = floor(_act.target_seat);
+			if (_tseat_c >= 0 && _tseat_c < 4 && srv.seats[_tseat_c].connected && srv.seats[_tseat_c].is_bot) {
+				var _new_style = (srv.seats[_tseat_c].bot_style == "tactical") ? "safe" : "tactical";
+				srv.seats[_tseat_c].bot_style = _new_style;
+				srv.seats[_tseat_c].nick = "";
+				var _new_bnick = server_make_unique_nick((_new_style == "tactical") ? "Bot_Tactical" : "Bot_Safe");
+				srv.seats[_tseat_c].nick = _new_bnick;
+				srv.log_msg = "Miejsce " + string(_tseat_c + 1) + ": zmieniono bota na " + _new_bnick + ".";
+				server_broadcast_state();
+			}
+			return;
+		}
 		if (_kind == "TOGGLE_SOLO_BOTS" && _is_host_sender) {
 			var _bot_cnt_s = 0;
-			var _human_cnt_s = 0;
+			var _conn_cnt_s = 0;
 			for (var _s = 0; _s < 4; _s++) {
 				if (srv.seats[_s].connected) {
+					_conn_cnt_s++;
 					if (srv.seats[_s].is_bot) _bot_cnt_s++;
-					else _human_cnt_s++;
 				}
 			}
 			if (_bot_cnt_s > 0) {
@@ -693,29 +738,19 @@ function server_handle_action(_seat, _act) {
 				}
 				srv.log_msg = "Usunieto boty z lobby.";
 				server_broadcast_state();
-			} else {
-				if (_human_cnt_s > 1) {
-					srv.log_msg = "Tryb SOLO wymaga dokladnie 1 gracza (Hosta) w lobby.";
-					server_broadcast_state();
-					return;
+			} else if (_conn_cnt_s < 4) {
+				var _ps_s = (srv.host_seat + 2) mod 4;
+				for (var _s = 0; _s < 4; _s++) {
+					if (!srv.seats[_s].connected) {
+						var _fill_style = (_s == _ps_s) ? "tactical" : "safe";
+						var _fill_nick = server_make_unique_nick((_fill_style == "tactical") ? "Bot_Tactical" : "Bot_Safe");
+						srv.seats[_s] = {
+							connected: true, sock_id: -1, is_host_seat: false, is_bot: true, bot_style: _fill_style, nick: _fill_nick,
+							hand: [], ready_next: false
+						};
+					}
 				}
-				var _hs_s = srv.host_seat;
-				var _ps_s = (_hs_s + 2) mod 4;
-				var _e1_s = (_hs_s + 1) mod 4;
-				var _e2_s = (_hs_s + 3) mod 4;
-				srv.seats[_ps_s] = {
-					connected: true, sock_id: -1, is_host_seat: false, is_bot: true, bot_style: "tactical", nick: "Bot_Tactical",
-					hand: [], ready_next: false
-				};
-				srv.seats[_e1_s] = {
-					connected: true, sock_id: -1, is_host_seat: false, is_bot: true, bot_style: "safe", nick: "Bot_Safe_1",
-					hand: [], ready_next: false
-				};
-				srv.seats[_e2_s] = {
-					connected: true, sock_id: -1, is_host_seat: false, is_bot: true, bot_style: "safe", nick: "Bot_Safe_2",
-					hand: [], ready_next: false
-				};
-				srv.log_msg = "Tryb SOLO aktywny: sojusznik Bot_Tactical vs 2 Safe Boty!";
+				srv.log_msg = "Uzupelniono wolne miejsca botami.";
 				server_broadcast_state();
 			}
 			return;

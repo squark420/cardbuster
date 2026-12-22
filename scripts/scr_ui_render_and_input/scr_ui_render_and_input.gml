@@ -1033,15 +1033,14 @@ function ui_draw_lobby(_st) {
 
 	// Left: 4 Seats (A1 - B1 - A2 - B2)
 	var _sx = 48, _sy = 122, _sw = 580, _sh = 98;
+	var _am_host = (_st.your_seat == _st.host_seat);
 	var _connected_cnt = 0;
-	var _human_cnt = 0;
 	var _has_bots = false;
 	for (var _s = 0; _s < 4; _s++) {
 		var _p = _st.players[_s];
 		if (_p.connected) {
 			_connected_cnt++;
 			if (variable_struct_exists(_p, "is_bot") && _p.is_bot) _has_bots = true;
-			else _human_cnt++;
 		}
 		var _team = seat_get_team(_s);
 		var _ry = _sy + _s * 114;
@@ -1063,11 +1062,28 @@ function ui_draw_lobby(_st) {
 		var _is_bot_seat = (variable_struct_exists(_p, "is_bot") && _p.is_bot);
 		var _bot_tag = _is_bot_seat ? ((variable_struct_exists(_p, "bot_style") && _p.bot_style == "tactical") ? "  [BOT TAC]" : "  [BOT SAFE]") : "";
 		var _pname = _p.connected ? (_p.nick + (_p.is_host_seat ? "  [HOST]" : "") + _bot_tag + (_is_me ? "  [TY]" : "")) : "-- Wolne miejsce --";
-		ui_text(_sx + 26, _ry + 44, ui_clip_text(_pname, _sw - 210));
+		ui_text(_sx + 26, _ry + 44, ui_clip_text(_pname, _sw - 244));
 
 		if (!_p.connected) {
-			if (ui_draw_button(_sx + _sw - 172, _ry + 28, 152, 42, "USIADZ TUTAJ", true, ui_col_elev(), _tcol)) {
-				net_client_send_action({ kind: "SWAP_SEAT", target_seat: _s });
+			if (_am_host) {
+				if (ui_draw_button_fit(_sx + _sw - 220, _ry + 28, 98, 42, "USIADZ", true, ui_col_elev(), _tcol, ui_font_sm)) {
+					net_client_send_action({ kind: "SWAP_SEAT", target_seat: _s });
+				}
+				if (ui_draw_button_fit(_sx + _sw - 114, _ry + 28, 98, 42, "+ BOT", true, make_color_rgb(26, 15, 34), ui_col_magenta(), ui_font_sm)) {
+					net_client_send_action({ kind: "ADD_BOT", target_seat: _s });
+				}
+			} else {
+				if (ui_draw_button(_sx + _sw - 172, _ry + 28, 152, 42, "USIADZ TUTAJ", true, ui_col_elev(), _tcol)) {
+					net_client_send_action({ kind: "SWAP_SEAT", target_seat: _s });
+				}
+			}
+		} else if (_is_bot_seat && _am_host) {
+			var _bst_lbl = (variable_struct_exists(_p, "bot_style") && _p.bot_style == "tactical") ? "BOT: TAC" : "BOT: SAFE";
+			if (ui_draw_button_fit(_sx + _sw - 220, _ry + 28, 108, 42, _bst_lbl, true, make_color_rgb(12, 32, 46), ui_col_cyan(), ui_font_sm)) {
+				net_client_send_action({ kind: "CYCLE_BOT_STYLE", target_seat: _s });
+			}
+			if (ui_draw_button_fit(_sx + _sw - 104, _ry + 28, 88, 42, "USUN", true, make_color_rgb(28, 10, 17), ui_col_crimson(), ui_font_sm)) {
+				net_client_send_action({ kind: "REMOVE_BOT", target_seat: _s });
 			}
 		}
 	}
@@ -1076,8 +1092,6 @@ function ui_draw_lobby(_st) {
 	var _rx = 668, _ry = 122, _rw = 564, _rh = 440;
 	ui_draw_chamfer_box(_rx, _ry, _rw, _rh, 10, ui_col_surf(), 0.96, ui_col_brd_hi(), 0.95);
 	ui_draw_gradient_bar(_rx + 10, _ry, _rw - 20, 2, ui_col_cyan(), ui_col_magenta(), ui_col_cyan(), 0.85);
-
-	var _am_host = (_st.your_seat == _st.host_seat);
 
 	draw_set_font(ui_font_xs);
 	draw_set_halign(fa_left);
@@ -1155,11 +1169,11 @@ function ui_draw_lobby(_st) {
 
 	if (_am_host) {
 		if (_has_bots) {
-			if (ui_draw_button(284, 616, 344, 52, "USUN BOTY (4 GRACZY)", true, make_color_rgb(26, 15, 34), ui_col_magenta())) {
+			if (ui_draw_button(284, 616, 344, 52, "USUN WSZYSTKIE BOTY", true, make_color_rgb(26, 15, 34), ui_col_magenta())) {
 				net_client_send_action({ kind: "TOGGLE_SOLO_BOTS" });
 			}
 		} else {
-			if (ui_draw_button(284, 616, 344, 52, "SOLO (TAC vs 2 SAFE)", (_human_cnt == 1), make_color_rgb(26, 15, 34), ui_col_magenta())) {
+			if (ui_draw_button(284, 616, 344, 52, "UZUPELNIJ BOTAMI", (_connected_cnt < 4), make_color_rgb(26, 15, 34), ui_col_magenta())) {
 				net_client_send_action({ kind: "TOGGLE_SOLO_BOTS" });
 			}
 		}
