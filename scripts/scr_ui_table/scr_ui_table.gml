@@ -1,11 +1,23 @@
 /// @description Pure-render active game table: seats, top HUD, arena, action bar, and player hand (English)
 
 function ui_get_next_turn_seat(_st) {
-	if (_st.phase == PHASE_PLAY) return (_st.active_seat + _st.turn_dir + 8) mod 4;
+	var _sc = ui_get_seat_count(_st);
+	if (_sc <= 1) return -1;
+	if (_st.phase == PHASE_PLAY) {
+		var _dir = (_st.turn_dir < 0) ? -1 : 1;
+		for (var _step = 1; _step <= _sc; _step++) {
+			var _cand = ((_st.active_seat + _step * _dir) mod _sc + _sc) mod _sc;
+			var _cfold = (variable_struct_exists(_st.players[_cand], "folded") && _st.players[_cand].folded);
+			if (!ui_seat_is_eliminated(_st, _cand) && !_cfold) {
+				return (_cand == _st.active_seat) ? -1 : _cand;
+			}
+		}
+		return -1;
+	}
 	if (_st.phase == PHASE_BIDDING) {
-		for (var _step = 1; _step <= 3; _step++) {
-			var _cand = (_st.active_seat + _step) mod 4;
-			if (!_st.players[_cand].passed) return _cand;
+		for (var _step = 1; _step < _sc; _step++) {
+			var _cand = (_st.active_seat + _step) mod _sc;
+			if (!ui_seat_is_eliminated(_st, _cand) && !_st.players[_cand].passed) return _cand;
 		}
 		return -1;
 	}
@@ -14,15 +26,22 @@ function ui_get_next_turn_seat(_st) {
 
 function ui_draw_seat_panel(_st, _seat_idx, _x, _y, _w, _h, _is_next = false) {
 	var _p = _st.players[_seat_idx];
+	var _is_rg = (variable_struct_exists(_st, "mode_id") && _st.mode_id == MODE_ROGUELIKE);
+	var _is_elim = (_is_rg && ui_seat_is_eliminated(_st, _seat_idx));
+	var _is_fold = (_is_rg && !_is_elim && variable_struct_exists(_p, "folded") && _p.folded);
 	var _team = seat_get_team(_seat_idx);
-	var _tcol = (_team == 0) ? ui_col_cyan() : ui_col_crimson();
-	var _is_act = (_st.active_seat == _seat_idx);
-	var _show_next = (_is_next && !_is_act);
+	var _tcol = _is_rg
+		? ((_is_elim || _is_fold) ? ui_col_txt_muted() : ((_seat_idx == _st.your_seat) ? ui_col_mint() : ui_col_magenta()))
+		: ((_team == 0) ? ui_col_cyan() : ui_col_crimson());
+	var _is_act = (!_is_elim && !_is_fold && _st.active_seat == _seat_idx);
+	var _show_next = (!_is_elim && !_is_fold && _is_next && !_is_act);
 
-	var _bg  = _is_act ? make_color_rgb(11, 31, 27) : (_show_next ? make_color_rgb(10, 23, 34) : ui_col_surf2());
-	var _brd = _is_act ? ui_col_mint() : (_show_next ? ui_col_cyan() : ui_col_brd());
+	var _bg  = (_is_elim || _is_fold) ? ui_col_bar() : (_is_act ? make_color_rgb(11, 31, 27) : (_show_next ? make_color_rgb(10, 23, 34) : ui_col_surf2()));
+	var _brd = (_is_elim || _is_fold) ? ui_col_brd() : (_is_act ? ui_col_mint() : (_show_next ? ui_col_cyan() : ui_col_brd()));
+	var _fill_al = (_is_elim || _is_fold) ? 0.84 : 0.96;
+	var _brd_al  = (_is_elim || _is_fold) ? 0.65 : ((_is_act || _show_next) ? 0.95 : 0.90);
 
-	ui_draw_chamfer_box(_x, _y, _w, _h, 6, _bg, 0.96, _brd, (_is_act || _show_next) ? 0.95 : 0.90);
+	ui_draw_chamfer_box(_x, _y, _w, _h, 6, _bg, _fill_al, _brd, _brd_al);
 
 	draw_set_color(_tcol);
 	draw_rectangle(_x + 8, _y + 8, _x + 11, _y + _h - 8, false);
@@ -30,7 +49,18 @@ function ui_draw_seat_panel(_st, _seat_idx, _x, _y, _w, _h, _is_next = false) {
 	var _tag_txt = "";
 	var _tag_bg = ui_col_elev();
 	var _tag_fg = ui_col_txt();
-	if (_is_act) {
+	var _tw = 46;
+	if (_is_elim) {
+		_tag_txt = "ELIMINATED";
+		_tag_bg = make_color_rgb(36, 11, 19);
+		_tag_fg = ui_col_crimson();
+		_tw = 76;
+	} else if (_is_fold) {
+		_tag_txt = "FOLDED";
+		_tag_bg = make_color_rgb(32, 22, 12);
+		_tag_fg = ui_col_txt_sec();
+		_tw = 58;
+	} else if (_is_act) {
 		_tag_txt = (_st.phase == PHASE_PLAY && variable_struct_exists(_st, "forced_plays_left") && _st.forced_plays_left >= 2) ? "x2" : "PLAY";
 		_tag_bg = make_color_rgb(11, 34, 28);
 		_tag_fg = ui_col_mint();
@@ -45,7 +75,6 @@ function ui_draw_seat_panel(_st, _seat_idx, _x, _y, _w, _h, _is_next = false) {
 	}
 
 	if (_tag_txt != "") {
-		var _tw = 46;
 		var _tx = _x + _w - _tw - 6;
 		var _ty = _y - 11;
 		ui_draw_chamfer_box(_tx, _ty, _tw, 16, 3, _tag_bg, 0.96, _tag_fg, 0.95);
@@ -56,22 +85,51 @@ function ui_draw_seat_panel(_st, _seat_idx, _x, _y, _w, _h, _is_next = false) {
 		ui_text(_tx + _tw * 0.5, _ty + 8, _tag_txt);
 	}
 
-	draw_set_font(ui_font_lg);
-	draw_set_halign(fa_left);
-	draw_set_valign(fa_middle);
-	draw_set_color(_p.connected ? ui_col_txt() : ui_col_crimson());
 	var _nstr = _p.nick + (_p.connected ? "" : " !");
-	ui_text(_x + 20, _y + _h * 0.5, ui_clip_text(_nstr, _w - 76));
+	if (!_is_rg) {
+		draw_set_font(ui_font_lg);
+		draw_set_halign(fa_left);
+		draw_set_valign(fa_middle);
+		draw_set_color(_p.connected ? ui_col_txt() : ui_col_crimson());
+		ui_text(_x + 20, _y + _h * 0.5, ui_clip_text(_nstr, _w - 76));
 
-	ui_draw_vector_icon("card_mini", _x + _w - 42, _y + _h * 0.5, ui_col_txt_sec(), ui_col_txt_sec());
-	draw_set_font(ui_font_lg);
-	draw_set_halign(fa_right);
-	draw_set_valign(fa_middle);
-	draw_set_color(ui_col_txt());
-	ui_text(_x + _w - 14, _y + _h * 0.5, string(_p.hand_count));
+		ui_draw_vector_icon("card_mini", _x + _w - 42, _y + _h * 0.5, ui_col_txt_sec(), ui_col_txt_sec());
+		draw_set_font(ui_font_lg);
+		draw_set_halign(fa_right);
+		draw_set_valign(fa_middle);
+		draw_set_color(ui_col_txt());
+		ui_text(_x + _w - 14, _y + _h * 0.5, string(_p.hand_count));
+	} else {
+		var _r1_y = _y + 15;
+		var _r2_y = _y + 33;
+		draw_set_font(ui_font_md);
+		draw_set_halign(fa_left);
+		draw_set_valign(fa_middle);
+		draw_set_color(_is_elim ? ui_col_txt_muted() : (_p.connected ? ui_col_txt() : ui_col_crimson()));
+		ui_text(_x + 20, _r1_y, ui_clip_text(_nstr, _w - 72));
+
+		var _ic_col = _is_elim ? ui_col_txt_muted() : ui_col_txt_sec();
+		ui_draw_vector_icon("card_mini", _x + _w - 42, _r1_y, _ic_col, _ic_col);
+		draw_set_font(ui_font_md);
+		draw_set_halign(fa_right);
+		draw_set_valign(fa_middle);
+		draw_set_color(_is_elim ? ui_col_txt_muted() : ui_col_txt());
+		ui_text(_x + _w - 14, _r1_y, string(_p.hand_count));
+
+		var _chips = variable_struct_exists(_p, "chips") ? _p.chips : 0;
+		draw_set_font(ui_font_xs);
+		draw_set_halign(fa_left);
+		draw_set_valign(fa_middle);
+		draw_set_color(_is_elim ? ui_col_txt_muted() : ((_chips <= 2) ? ui_col_crimson() : ui_col_mint()));
+		ui_text(_x + 20, _r2_y, "CHIPS: " + string(_chips));
+	}
 }
 
 function ui_draw_top_hud(_st) {
+	if (variable_struct_exists(_st, "mode_id") && _st.mode_id == MODE_ROGUELIKE) {
+		ui_draw_top_hud_roguelike(_st);
+		return;
+	}
 	draw_set_color(ui_col_bar());
 	draw_rectangle(0, 0, 1280, 56, false);
 	draw_set_color(ui_col_brd());
@@ -198,7 +256,7 @@ function ui_draw_table_arena(_st) {
 	// Row 1: BANK (left) | LIMIT (center) | DECK + mini card (right)
 	var _hc_prev = (_st.phase == PHASE_PLAY) ? ui_hover_preview_cache : undefined;
 	var _eff_lim = variable_struct_exists(_st, "effective_limit") ? _st.effective_limit : _st.round_limit;
-	var _lim_unset = (_st.phase == PHASE_BIDDING || _st.phase == PHASE_SET_LIMIT);
+	var _lim_unset = (_st.phase == PHASE_BIDDING || _st.phase == PHASE_SET_LIMIT || _st.phase == PHASE_BLIND_BID);
 
 	draw_set_font(ui_font_xs);
 	draw_set_halign(fa_left);
@@ -221,11 +279,12 @@ function ui_draw_table_arena(_st) {
 	if (_hc_prev != undefined) {
 		var _bw_main = ui_str_w(_bank_main) * bank_pop_scale;
 		var _prev_txt = string(_hc_prev.preview_bank);
+		var _sn_now = (variable_struct_exists(_hc_prev, "safety_net_save") && _hc_prev.safety_net_save);
 		draw_set_font(ui_font_lg);
 		draw_set_color(ui_col_txt_muted());
 		ui_text(_ax + 24 + _bw_main + 8, _ay + 31, "->");
 		draw_set_font(ui_font_xl);
-		draw_set_color(_hc_prev.self_bust ? ui_col_crimson() : ui_col_txt());
+		draw_set_color(_hc_prev.self_bust ? ui_col_crimson() : (_sn_now ? ui_col_mint() : ui_col_txt()));
 		ui_text(_ax + 24 + _bw_main + 30, _ay + 26, _prev_txt);
 	}
 
@@ -271,10 +330,10 @@ function ui_draw_table_arena(_st) {
 		draw_set_halign(fa_center);
 		draw_set_valign(fa_middle);
 		draw_set_color(make_color_rgb(242, 206, 240));
-		ui_text(_lp_x + 19, _pill_mid_y, "x2");
+		ui_text(_lp_x + 19, _pill_mid_y, "x" + string(_st.next_mult));
 		if (!ui_input_blocked && ui_point_in_rect(ui_mx, ui_my, _lp_x, _pill_y, _lp_x + 38, _pill_y + _pill_h)) {
 			ui_tooltip_anchor_mode = 0;
-			ui_tooltip_text = "Multiplier x2 active: doubles the value of the next card.";
+			ui_tooltip_text = "Multiplier x" + string(_st.next_mult) + " active: multiplies the value of the next card.";
 			ui_tooltip_x = ui_mx;
 			ui_tooltip_y = ui_my + 26;
 		}
@@ -295,7 +354,9 @@ function ui_draw_table_arena(_st) {
 		}
 	}
 
-	if (_st.hp_stake > 0) {
+	if (variable_struct_exists(_st, "mode_id") && _st.mode_id == MODE_ROGUELIKE) {
+		ui_draw_rg_arena_pills(_st, _ax, _aw, _pill_y, _pill_h);
+	} else if (_st.hp_stake > 0) {
 		var _spw = 54, _spx2 = _ax + _aw - 24, _spx1 = _spx2 - _spw;
 		ui_draw_chamfer_box(_spx1, _pill_y, _spw, _pill_h, 4, make_color_rgb(36, 11, 19), 0.92, ui_col_crimson(), 0.90);
 		draw_set_font(ui_font_xs);
@@ -317,6 +378,12 @@ function ui_draw_table_arena(_st) {
 		draw_set_valign(fa_middle);
 		draw_set_color(ui_col_crimson());
 		ui_text(_tc.cx, _pill_mid_y, "LIMIT BREACHED!");
+	} else if (_hc_prev != undefined && variable_struct_exists(_hc_prev, "safety_net_save") && _hc_prev.safety_net_save) {
+		draw_set_font(ui_font_sm);
+		draw_set_halign(fa_center);
+		draw_set_valign(fa_middle);
+		draw_set_color(ui_col_mint());
+		ui_text(_tc.cx, _pill_mid_y, "SAFETY NET SAVE!");
 	}
 
 	// Row 3: Progress bar (Bank / Limit)
@@ -419,6 +486,10 @@ function ui_draw_table_arena(_st) {
 function ui_draw_action_bar(_st) {
 	var _bx = 240, _by = 436, _bw = 800, _bh = 48;
 	ui_draw_chamfer_box(_bx, _by, _bw, _bh, 7, ui_col_elev(), 0.96, ui_col_brd_hi(), 0.92);
+	if (variable_struct_exists(_st, "mode_id") && _st.mode_id == MODE_ROGUELIKE) {
+		ui_draw_rg_action_bar(_st, _bx, _by, _bw, _bh);
+		return;
+	}
 
 	var _me = _st.your_seat;
 	var _hand_len = array_length(_st.my_hand);
@@ -524,7 +595,9 @@ function ui_draw_hand(_st) {
 	var _me = _st.your_seat;
 	var _my_turn = false;
 	if (!_st.match_paused) {
-		if (_st.phase == PHASE_BIDDING || _st.phase == PHASE_SET_LIMIT || _st.phase == PHASE_PLAY) {
+		if (_st.phase == PHASE_BLIND_BID) {
+			_my_turn = !ui_seat_is_eliminated(_st, _me);
+		} else if (_st.phase == PHASE_BIDDING || _st.phase == PHASE_SET_LIMIT || _st.phase == PHASE_PLAY) {
 			_my_turn = (_st.active_seat == _me);
 		}
 	}
@@ -571,6 +644,7 @@ function ui_draw_hand(_st) {
 			var _rest_y = abs(_norm) * 7.0;
 
 			var _key = "u" + string(_card.uid);
+			if (variable_instance_exists(id, "hand_card_in_flight") && variable_struct_exists(hand_card_in_flight, _key) && variable_struct_get(hand_card_in_flight, _key)) continue;
 			if (!variable_struct_exists(anim_hand_map, _key)) {
 				variable_struct_set(anim_hand_map, _key, { off_y: _rest_y, sc: 1.0, ang: _rest_ang });
 			}
@@ -578,10 +652,11 @@ function ui_draw_hand(_st) {
 			var _t_y = _is_hov ? -26 : _rest_y;
 			var _t_sc = _is_hov ? 1.08 : 1.0;
 			var _t_ang = _is_hov ? 0 : _rest_ang;
+			var _hk = 1 - power(1 - 0.22, variable_instance_exists(id, "anim_dt_scale") ? anim_dt_scale : 1.0);
 
-			_ast.off_y = lerp(_ast.off_y, _t_y, 0.22);
-			_ast.sc = lerp(_ast.sc, _t_sc, 0.22);
-			_ast.ang = lerp(_ast.ang, _t_ang, 0.22);
+			_ast.off_y = lerp(_ast.off_y, _t_y, _hk);
+			_ast.sc = lerp(_ast.sc, _t_sc, _hk);
+			_ast.ang = lerp(_ast.ang, _t_ang, _hk);
 
 			var _cy_mid = _hl.base_y + _hl.ch * 0.5 + _ast.off_y;
 			draw_card_face_ex(_cx_mid, _cy_mid, _hl.cw, _hl.ch, _card, _st.mod_id, false, _is_hov, false, _ast.sc, _ast.sc, _ast.ang, 1.0, undefined, false, false, false);
@@ -592,7 +667,7 @@ function ui_draw_hand(_st) {
 					ui_tooltip_anchor_mode = 1;
 					ui_tooltip_fixed_title = _is_zero_vent_h ? "ZERO (+2 LIMIT)" : card_get_title(_card.card_type);
 					ui_tooltip_text = card_get_tooltip(_card, _st.mod_id);
-					var _bar_middle_free = (_st.phase == PHASE_PLAY);
+					var _bar_middle_free = (_st.phase == PHASE_PLAY && (!variable_struct_exists(_st, "mode_id") || _st.mode_id != MODE_ROGUELIKE));
 					if (_bar_middle_free) {
 						ui_tooltip_fixed_x = clamp(_hovered_cx - 143, 504, 560);
 						ui_tooltip_fixed_y = 434;

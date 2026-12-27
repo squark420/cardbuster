@@ -129,6 +129,8 @@ function ui_init() {
 	ui_volume_dragging = false;
 	ui_input_blocked = false;
 	ui_deck_tracker_open = false;
+	ui_run_deck_open = false;
+	ui_run_deck_remove_mode = false;
 	ui_tracker_cache = undefined;
 	ui_hover_preview_cache = undefined;
 	ui_hover_preview_uid = -1;
@@ -150,12 +152,20 @@ function ui_get_res_preset_dims(_preset) {
 	return { w: 1920, h: 1080 };
 }
 
+function ui_get_fps_preset_value(_preset) {
+	if (_preset == 1) return 144;
+	if (_preset == 2) return 240;
+	return 60;
+}
+
 function ui_load_display_settings() {
 	display_res_preset = 0;
+	display_fps_preset = 0;
 	is_borderless_fs = true;
 	if (file_exists("settings.ini")) {
 		ini_open("settings.ini");
 		display_res_preset = clamp(round(ini_read_real("display", "res_preset", 0)), 0, 1);
+		display_fps_preset = clamp(round(ini_read_real("display", "fps_preset", 0)), 0, 2);
 		is_borderless_fs = (ini_read_real("display", "borderless", 1) >= 0.5);
 		ini_close();
 	}
@@ -164,8 +174,22 @@ function ui_load_display_settings() {
 function ui_save_display_settings() {
 	ini_open("settings.ini");
 	ini_write_real("display", "res_preset", display_res_preset);
+	ini_write_real("display", "fps_preset", display_fps_preset);
 	ini_write_real("display", "borderless", is_borderless_fs ? 1 : 0);
 	ini_close();
+}
+
+function ui_apply_fps_setting() {
+	var _fps = ui_get_fps_preset_value(variable_instance_exists(id, "display_fps_preset") ? display_fps_preset : 0);
+	game_set_speed(_fps, gamespeed_fps);
+}
+
+function ui_set_fps_preset(_preset) {
+	var _p = clamp(round(_preset), 0, 2);
+	if (variable_instance_exists(id, "display_fps_preset") && display_fps_preset == _p) return;
+	display_fps_preset = _p;
+	ui_save_display_settings();
+	ui_apply_fps_setting();
 }
 
 function ui_apply_display_settings() {
@@ -195,6 +219,7 @@ function ui_apply_display_settings() {
 	prev_win_w = -1;
 	prev_win_h = -1;
 	prev_res_preset = -1;
+	ui_apply_fps_setting();
 }
 
 function ui_set_resolution_preset(_preset) {
@@ -279,14 +304,44 @@ function ui_get_limit_popup_pos() {
 	return { cx: _a.x + _a.w * 0.5, cy: _a.y + 44 };
 }
 
-function ui_get_seat_panel_rect(_rel) {
+function ui_get_seat_count(_st) {
+	if (!is_struct(_st)) return 4;
+	var _plen = (variable_struct_exists(_st, "players") && is_array(_st.players)) ? array_length(_st.players) : 4;
+	if (variable_struct_exists(_st, "seat_count")) {
+		return clamp(floor(_st.seat_count), 1, max(1, _plen));
+	}
+	return max(1, _plen);
+}
+
+function ui_seat_is_eliminated(_st, _seat) {
+	if (!is_struct(_st) || !variable_struct_exists(_st, "players") || !is_array(_st.players)) return false;
+	if (_seat < 0 || _seat >= array_length(_st.players)) return true;
+	var _p = _st.players[_seat];
+	return (is_struct(_p) && variable_struct_exists(_p, "eliminated") && _p.eliminated);
+}
+
+function ui_get_seat_panel_rect_n(_rel, _n) {
+	var _cnt = clamp(floor(_n), 2, 4);
+	if (_rel == 0) return { x: 540, y: 616, w: 200, h: 46 };
+	if (_cnt == 2) {
+		if (_rel == 1) return { x: 527, y: 78, w: 226, h: 46 };
+		return undefined;
+	}
+	if (_cnt == 3) {
+		if (_rel == 1) return { x: 28,   y: 260, w: 186, h: 46 };
+		if (_rel == 2) return { x: 1066, y: 260, w: 186, h: 46 };
+		return undefined;
+	}
 	switch (_rel) {
-		case 0: return { x: 540,  y: 616, w: 200, h: 46 };
 		case 1: return { x: 28,   y: 260, w: 186, h: 46 };
 		case 2: return { x: 547,  y: 78,  w: 186, h: 46 };
 		case 3: return { x: 1066, y: 260, w: 186, h: 46 };
 	}
 	return undefined;
+}
+
+function ui_get_seat_panel_rect(_rel) {
+	return ui_get_seat_panel_rect_n(_rel, 4);
 }
 
 function ui_get_hand_center() {

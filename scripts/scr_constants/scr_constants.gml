@@ -1,4 +1,4 @@
-/// @description Constants, enums/macros, and English card/mode/variant display helpers (v2.5 Classic 2v2)
+/// @description Constants, enums/macros, and English card/mode/variant display helpers (v2.5 + M2.1 N-seat)
 
 #macro GAME_PORT_DEFAULT 6510
 #macro TEAM_START_HP 10
@@ -9,7 +9,7 @@
 #macro LIMIT_MIN 8
 #macro LIMIT_MAX 20
 
-// Phases (v2.5: 7 phases)
+// Phases (v2.5: 0..6, M2 Roguelike: 7..10)
 #macro PHASE_MENU 0
 #macro PHASE_LOBBY 1
 #macro PHASE_BIDDING 2
@@ -17,10 +17,48 @@
 #macro PHASE_PLAY 4
 #macro PHASE_REVEAL 5
 #macro PHASE_GAME_OVER 6
+#macro PHASE_BLIND_BID 7
+#macro PHASE_FLOOR_MAP 8
+#macro PHASE_SHOP 9
+#macro PHASE_RUN_END 10
 
-// Game Modes (v2.5: Classic 2v2 Counting only)
+// Game Modes
 #macro MODE_COUNTING 0
-#macro MODE_COUNT 1
+#macro MODE_ROGUELIKE 1
+#macro MODE_COUNT 2
+
+// Solo Roguelike constants (M2)
+#macro RG_START_CHIPS 14
+#macro RG_HAND_SIZE 4
+#macro RG_BOT_DELAY_SEC 0.28
+#macro RG_BOOST_LIMIT 3
+#macro RG_BOOST_LIMIT_1V1 2
+#macro RG_BOOST_INTERVAL_1V1 5
+#macro RG_BOOST_LIMIT_CAP 20
+#macro RG_BOOST_STAKE 1
+
+// Roguelike Relics (M2: 8 purely positive, build-defining relics)
+#macro RELIC_ZERO_DAY_ENGINE 0
+#macro RELIC_HEAVYWEIGHT_CROWN 1
+#macro RELIC_OVERCLOCKED_MULT 2
+#macro RELIC_ECHO_CHAMBER 3
+#macro RELIC_DOUBLE_DOWN 4
+#macro RELIC_PHOENIX_RESET 5
+#macro RELIC_HIGH_ROLLER_EDGE 6
+#macro RELIC_SAFETY_NET 7
+#macro RELIC_COUNT 8
+
+// Roguelike Act 1 Bosses (M2: 3 houses)
+#macro BOSS_THE_BROKER 0
+#macro BOSS_THE_JITTER 1
+#macro BOSS_THE_AUDITOR 2
+#macro BOSS_COUNT 3
+
+// Roguelike Single-Currency Chips Shop Costs (1 free pick + 1 paid pick for Chips; no Restore Chips)
+#macro RG_SHOP_COST_CARD 2
+#macro RG_SHOP_COST_RELIC 3
+#macro RG_SHOP_COST_REMOVE 2
+#macro RG_SHOP_MIN_DECK_SIZE 8
 
 // Round Start Variants (2 Lobby variants)
 #macro START_VAR_HP_STAKE 0
@@ -65,14 +103,16 @@
 
 function mode_get_name(_mode_id) {
 	switch (_mode_id) {
-		case MODE_COUNTING: return "Classic 2v2 (Counting)";
+		case MODE_COUNTING:  return "Classic 2v2 (Counting)";
+		case MODE_ROGUELIKE: return "Solo Roguelike";
 	}
 	return "Classic 2v2 (Counting)";
 }
 
 function mode_get_desc(_mode_id) {
 	switch (_mode_id) {
-		case MODE_COUNTING: return "Face-up cards, persistent 66-card deck (7 specials), Deck Tracker [Tab].";
+		case MODE_COUNTING:  return "Face-up cards, persistent 66-card deck (7 specials), Deck Tracker [Tab].";
+		case MODE_ROGUELIKE: return "Solo Act 1 casino run: FFA tables, 1v1 Boss duel, Chips economy, Relics.";
 	}
 	return "";
 }

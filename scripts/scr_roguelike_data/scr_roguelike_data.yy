@@ -1,0 +1,13 @@
+{
+  "$GMScript":"v1",
+  "%Name":"scr_roguelike_data",
+  "isCompatibility":false,
+  "isDnD":false,
+  "name":"scr_roguelike_data",
+  "parent":{
+    "name":"Karcianka",
+    "path":"Karcianka.yyp",
+  },
+  "resourceType":"GMScript",
+  "resourceVersion":"2.0",
+}

@@ -90,6 +90,10 @@ function anim_reset_match() {
 	var _tc = ui_get_table_center();
 
 	anim_hand_map = {};
+	hand_card_in_flight = {};
+	anim_part_accum = 0.0;
+	anim_dt_scale = 1.0;
+	anim_mote_tick = 0;
 	hovered_card_uid = -1;
 	prev_hovered_card_uid = -1;
 	last_click_card_valid = false;
@@ -170,15 +174,131 @@ function anim_cleanup() {
 	if (variable_instance_exists(id, "ps_gui_over") && part_system_exists(ps_gui_over)) part_system_destroy(ps_gui_over);
 }
 
+function anim_lerp_dt(_a, _b, _k, _dt_scale) {
+	return lerp(_a, _b, 1 - power(1 - clamp(_k, 0, 0.999), max(0, _dt_scale)));
+}
+
+function anim_get_hand_slot_pose(_idx, _n) {
+	var _hl = ui_get_hand_layout(max(1, _n));
+	var _norm = (_n > 1) ? ((_idx / (_n - 1)) * 2 - 1) : 0;
+	var _rest_y = abs(_norm) * 7.0;
+	return {
+		cx: _hl.start_x + _idx * (_hl.cw + _hl.gap) + _hl.cw * 0.5,
+		cy: _hl.base_y + _hl.ch * 0.5 + _rest_y,
+		ang: -_norm * 4.2,
+		rest_y: _rest_y
+	};
+}
+
+function anim_spawn_round_deal(_st) {
+	hand_card_in_flight = {};
+	var _dpos = ui_get_deck_icon_pos();
+	var _sc = ui_get_seat_count(_st);
+	var _me = _st.your_seat;
+	var _hand = _st.my_hand;
+	var _n = array_length(_hand);
+
+	for (var _ci = 0; _ci < _n; _ci++) {
+		var _card = _hand[_ci];
+		var _pose = anim_get_hand_slot_pose(_ci, _n);
+		variable_struct_set(hand_card_in_flight, "u" + string(_card.uid), true);
+		array_push(flying_cards, {
+			fx_kind: "deal", sx: _dpos.cx, sy: _dpos.cy, tx: _pose.cx, ty: _pose.cy,
+			arc_h: -34, prog: 0, dur: 13, delay: 2 + _ci * 3.5,
+			start_ang: 16, end_ang: _pose.ang, rest_y: _pose.rest_y, fade_out: false,
+			show_back: false, card_data: _card, card_uid: _card.uid, rolled_w: 0,
+			sw: 34, sh: 48, ew: 96, eh: 136,
+			table_idx: -1, seat: _me, turn_dir: 1, is_topdeck: false,
+			seat_pan: 0, suppressed: false, sfx_kind: "deal", sfx_idx: _ci, sfx_fired: false
+		});
+	}
+
+	for (var _s = 0; _s < _sc; _s++) {
+		if (_s == _me || ui_seat_is_eliminated(_st, _s)) continue;
+		var _hcnt = min(6, _st.players[_s].hand_count);
+		var _spos = anim_get_seat_pos(_s, _me, _sc);
+		var _opan = audio_pan_for_seat(_s, _me, _sc);
+		var _rel = ((_s - _me) mod _sc + _sc) mod _sc;
+		for (var _oi = 0; _oi < _hcnt; _oi++) {
+			array_push(flying_cards, {
+				fx_kind: "deal", sx: _dpos.cx, sy: _dpos.cy, tx: _spos.px, ty: _spos.py,
+				arc_h: -24, prog: 0, dur: 11, delay: 3 + _oi * 3.5 + _rel * 1.1,
+				start_ang: random_range(-14, 14), end_ang: random_range(-8, 8), rest_y: 0, fade_out: true,
+				show_back: true, card_data: undefined, card_uid: -1, rolled_w: 0,
+				sw: 30, sh: 42, ew: 46, eh: 64,
+				table_idx: -1, seat: _s, turn_dir: 1, is_topdeck: false,
+				seat_pan: _opan, suppressed: false, sfx_kind: ((_n == 0 && (_oi mod 2 == 0)) ? "deal_opp" : ""), sfx_idx: _oi, sfx_fired: false
+			});
+		}
+	}
+}
+
+function anim_spawn_draw_flights(_prev, _next, _prev_tlen, _next_tlen) {
+	if (_prev == undefined || _next.round_number != _prev.round_number || _next.phase != PHASE_PLAY) return;
+	var _dpos = ui_get_deck_icon_pos();
+	var _sc = ui_get_seat_count(_next);
+	var _me = _next.your_seat;
+
+	var _nhand = _next.my_hand;
+	var _phand = _prev.my_hand;
+	var _nn = array_length(_nhand);
+	var _pn = array_length(_phand);
+	var _draw_i = 0;
+	for (var _ci = 0; _ci < _nn; _ci++) {
+		var _c = _nhand[_ci];
+		var _existed = false;
+		for (var _pi = 0; _pi < _pn; _pi++) {
+			if (_phand[_pi].uid == _c.uid) { _existed = true; break; }
+		}
+		if (!_existed) {
+			var _pose = anim_get_hand_slot_pose(_ci, _nn);
+			variable_struct_set(hand_card_in_flight, "u" + string(_c.uid), true);
+			array_push(flying_cards, {
+				fx_kind: "draw", sx: _dpos.cx, sy: _dpos.cy, tx: _pose.cx, ty: _pose.cy,
+				arc_h: -28, prog: 0, dur: 12, delay: 3 + _draw_i * 4,
+				start_ang: 14, end_ang: _pose.ang, rest_y: _pose.rest_y, fade_out: false,
+				show_back: false, card_data: _c, card_uid: _c.uid, rolled_w: 0,
+				sw: 34, sh: 48, ew: 96, eh: 136,
+				table_idx: -1, seat: _me, turn_dir: 1, is_topdeck: false,
+				seat_pan: 0, suppressed: false, sfx_kind: "draw", sfx_idx: _draw_i, sfx_fired: false
+			});
+			_draw_i++;
+		}
+	}
+
+	if (variable_struct_exists(_next, "mode_id") && _next.mode_id == MODE_ROGUELIKE && _next_tlen > _prev_tlen) {
+		for (var _idx = _prev_tlen; _idx < _next_tlen; _idx++) {
+			var _tp = _next.table_plays[_idx];
+			var _os = _tp.seat;
+			if (_os != _me && !_tp.is_topdeck && !ui_seat_is_eliminated(_next, _os) && _os < array_length(_next.players) && _os < array_length(_prev.players)) {
+				if (_next.players[_os].hand_count > 0 && _next.players[_os].hand_count >= _prev.players[_os].hand_count) {
+					var _spos = anim_get_seat_pos(_os, _me, _sc);
+					var _opan = audio_pan_for_seat(_os, _me, _sc);
+					array_push(flying_cards, {
+						fx_kind: "draw", sx: _dpos.cx, sy: _dpos.cy, tx: _spos.px, ty: _spos.py,
+						arc_h: -22, prog: 0, dur: 11, delay: 5,
+						start_ang: random_range(-12, 12), end_ang: random_range(-6, 6), rest_y: 0, fade_out: true,
+						show_back: true, card_data: undefined, card_uid: -1, rolled_w: 0,
+						sw: 30, sh: 42, ew: 46, eh: 64,
+						table_idx: -1, seat: _os, turn_dir: 1, is_topdeck: false,
+						seat_pan: _opan, suppressed: false, sfx_kind: "draw_opp", sfx_idx: _idx, sfx_fired: false
+					});
+				}
+			}
+		}
+	}
+}
+
 function anim_add_shake(_mag, _frames) {
 	shake_mag = max(shake_mag, _mag);
 	shake_frames = max(shake_frames, _frames);
 }
 
-function anim_get_seat_pos(_seat, _viewer_seat) {
-	var _rel = (_seat - _viewer_seat + 4) mod 4;
+function anim_get_seat_pos(_seat, _viewer_seat, _seat_count = 4) {
+	var _sc = clamp(floor(_seat_count), 2, 4);
+	var _rel = ((_seat - _viewer_seat) mod _sc + _sc) mod _sc;
 	if (_rel == 0) return ui_get_hand_center();
-	var _sr = ui_get_seat_panel_rect(_rel);
+	var _sr = ui_get_seat_panel_rect_n(_rel, _sc);
 	if (_sr != undefined) {
 		return { px: _sr.x + _sr.w * 0.5, py: _sr.y + _sr.h * 0.5 };
 	}
@@ -331,10 +451,14 @@ function anim_trigger_round_finale(_st) {
 	var _rev = _st.last_reveal;
 	var _eff_lim = variable_struct_exists(_rev, "effective_limit") ? _rev.effective_limit : _rev.round_limit;
 	var _is_bust = (_rev.final_bank > _eff_lim);
+	var _is_rg = (variable_struct_exists(_st, "mode_id") && _st.mode_id == MODE_ROGUELIKE);
 	var _my_team = seat_get_team(_st.your_seat);
-	var _won_round = (_rev.losing_team != _my_team);
+	var _won_round = _is_rg ? (_rev.culprit_seat != _st.your_seat) : (_rev.losing_team != _my_team);
 	if (_st.phase == PHASE_GAME_OVER) {
 		sfx_match_result(_my_team == _st.winner_team);
+	} else if (_st.phase == PHASE_RUN_END) {
+		var _rg_won = (variable_struct_exists(_st, "rg_table_winner_seat") && _st.rg_table_winner_seat == _st.your_seat);
+		sfx_match_result(_rg_won);
 	} else if (_is_bust) {
 		var _tc_fin = ui_get_table_center();
 		anim_add_shake(9.5, 24);

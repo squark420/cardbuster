@@ -42,11 +42,26 @@ function ui_update_window_caption() {
 	var _cap = "Cardbuster — Classic 2v2";
 	if (is_connected && client_state != undefined) {
 		var _st = client_state;
-		var _tname = (_st.your_seat >= 0) ? team_get_name(seat_get_team(_st.your_seat)) : "";
-		_cap += " | " + local_nick + " [" + _tname + "]";
-		if (_st.phase == PHASE_PLAY || _st.phase == PHASE_BIDDING || _st.phase == PHASE_SET_LIMIT) {
-			if (_st.active_seat == _st.your_seat && !_st.match_paused) {
-				_cap += " -- [YOUR TURN]";
+		var _is_rg = (variable_struct_exists(_st, "mode_id") && _st.mode_id == MODE_ROGUELIKE);
+		if (_is_rg) {
+			if (_st.phase == PHASE_FLOOR_MAP) {
+				_cap = "Cardbuster - Solo Roguelike | Act 1 Casino Floor";
+			} else if (_st.phase == PHASE_SHOP) {
+				_cap = "Cardbuster - Solo Roguelike | Reward Shop";
+			} else {
+				var _is_boss_c = (variable_struct_exists(_st, "boss_id") && _st.boss_id >= 0);
+				_cap = _is_boss_c ? ("Cardbuster - Boss 1v1: " + boss_get(_st.boss_id).name) : ("Cardbuster - Solo Roguelike | " + local_nick);
+				if ((_st.phase == PHASE_BLIND_BID || _st.phase == PHASE_SET_LIMIT || _st.phase == PHASE_PLAY) && _st.active_seat == _st.your_seat && !_st.match_paused) {
+					_cap += " -- [YOUR TURN]";
+				}
+			}
+		} else {
+			var _tname = (_st.your_seat >= 0) ? team_get_name(seat_get_team(_st.your_seat)) : "";
+			_cap += " | " + local_nick + " [" + _tname + "]";
+			if (_st.phase == PHASE_PLAY || _st.phase == PHASE_BIDDING || _st.phase == PHASE_SET_LIMIT) {
+				if (_st.active_seat == _st.your_seat && !_st.match_paused) {
+					_cap += " -- [YOUR TURN]";
+				}
 			}
 		}
 	}
@@ -114,6 +129,9 @@ function ui_process_text_typing() {
 function ui_dispatch_button(_id) {
 	switch (_id) {
 		// Main Menu
+		case "menu_roguelike":
+			net_start_roguelike_solo();
+			return;
 		case "menu_solo":
 			net_start_solo_bots();
 			return;
@@ -195,6 +213,8 @@ function ui_dispatch_button(_id) {
 			ui_help_open = !ui_help_open;
 			if (ui_help_open) {
 				esc_menu_open = false;
+				ui_run_deck_open = false;
+				ui_run_deck_remove_mode = false;
 				ui_music_dragging = false;
 				ui_volume_dragging = false;
 				sfx_modal_open();
@@ -210,12 +230,57 @@ function ui_dispatch_button(_id) {
 			ui_deck_tracker_open = !ui_deck_tracker_open;
 			if (ui_deck_tracker_open) sfx_modal_open(); else sfx_modal_close();
 			return;
+		case "rg_open_deck":
+			ui_run_deck_remove_mode = false;
+			ui_run_deck_open = !ui_run_deck_open;
+			if (ui_run_deck_open) {
+				esc_menu_open = false;
+				ui_help_open = false;
+				sfx_modal_open();
+			} else {
+				sfx_modal_close();
+			}
+			return;
+		case "rg_deck_close":
+			ui_run_deck_open = false;
+			ui_run_deck_remove_mode = false;
+			sfx_modal_close();
+			return;
+		case "rg_shop_remove_open":
+			ui_run_deck_remove_mode = true;
+			ui_run_deck_open = true;
+			esc_menu_open = false;
+			ui_help_open = false;
+			sfx_modal_open();
+			return;
+		case "rg_shop_exit":
+			ui_run_deck_open = false;
+			ui_run_deck_remove_mode = false;
+			net_client_send_action({ kind: "SHOP_EXIT" });
+			return;
+		case "rg_map_standard":
+			ui_run_deck_open = false;
+			ui_run_deck_remove_mode = false;
+			net_client_send_action({ kind: "ENTER_TABLE", table_key: "standard" });
+			return;
+		case "rg_map_high_roller":
+			ui_run_deck_open = false;
+			ui_run_deck_remove_mode = false;
+			net_client_send_action({ kind: "ENTER_TABLE", table_key: "high_roller" });
+			return;
+		case "rg_map_boss":
+			ui_run_deck_open = false;
+			ui_run_deck_remove_mode = false;
+			net_client_send_action({ kind: "ENTER_TABLE", table_key: "boss" });
+			return;
 		case "hud_esc":
 			esc_menu_open = !esc_menu_open;
 			ui_music_dragging = false;
 			ui_volume_dragging = false;
 			if (esc_menu_open) {
 				ui_help_open = false;
+				ui_run_deck_open = false;
+				ui_run_deck_remove_mode = false;
 				sfx_modal_open();
 			} else {
 				sfx_modal_close();
@@ -277,18 +342,51 @@ function ui_dispatch_button(_id) {
 			net_client_send_action({ kind: "BID_PASS" });
 			return;
 
+		// Action Bar: Roguelike 1-Shot Blind Bid & Lock-In Fold
+		case "rg_bid_0":
+			net_client_send_action({ kind: "BLIND_BID", amount: 0 });
+			return;
+		case "rg_bid_1":
+			net_client_send_action({ kind: "BLIND_BID", amount: 1 });
+			return;
+		case "rg_bid_2":
+			net_client_send_action({ kind: "BLIND_BID", amount: 2 });
+			return;
+		case "rg_bid_3":
+			net_client_send_action({ kind: "BLIND_BID", amount: 3 });
+			return;
+		case "rg_fold":
+			net_client_send_action({ kind: "FOLD" });
+			return;
+
 		// Action Bar: Set Limit
 		case "lim_m5":
-			if (client_state != undefined) ui_limit_input = max(modifier_get_min_limit(client_state.mod_id), ui_limit_input - 5);
+			if (client_state != undefined) {
+				var _lmin5 = (client_state.mode_id == MODE_ROGUELIKE) ? rg_get_limit_bounds(client_state.mod_id).min_lim : modifier_get_min_limit(client_state.mod_id);
+				ui_limit_input = max(_lmin5, ui_limit_input - 5);
+			}
 			return;
 		case "lim_m1":
-			if (client_state != undefined) ui_limit_input = max(modifier_get_min_limit(client_state.mod_id), ui_limit_input - 1);
+			if (client_state != undefined) {
+				var _lmin1 = (client_state.mode_id == MODE_ROGUELIKE) ? rg_get_limit_bounds(client_state.mod_id).min_lim : modifier_get_min_limit(client_state.mod_id);
+				ui_limit_input = max(_lmin1, ui_limit_input - 1);
+			}
 			return;
 		case "lim_p1":
-			if (client_state != undefined) ui_limit_input = min(modifier_get_max_limit(client_state.mod_id), ui_limit_input + 1);
+			if (client_state != undefined) {
+				var _lmax1 = (client_state.mode_id == MODE_ROGUELIKE)
+					? ((variable_struct_exists(client_state, "boss_limit_max") && client_state.boss_limit_max > 0) ? client_state.boss_limit_max : rg_get_limit_bounds(client_state.mod_id).max_lim)
+					: modifier_get_max_limit(client_state.mod_id);
+				ui_limit_input = min(_lmax1, ui_limit_input + 1);
+			}
 			return;
 		case "lim_p5":
-			if (client_state != undefined) ui_limit_input = min(modifier_get_max_limit(client_state.mod_id), ui_limit_input + 5);
+			if (client_state != undefined) {
+				var _lmax5 = (client_state.mode_id == MODE_ROGUELIKE)
+					? ((variable_struct_exists(client_state, "boss_limit_max") && client_state.boss_limit_max > 0) ? client_state.boss_limit_max : rg_get_limit_bounds(client_state.mod_id).max_lim)
+					: modifier_get_max_limit(client_state.mod_id);
+				ui_limit_input = min(_lmax5, ui_limit_input + 5);
+			}
 			return;
 		case "lim_start_0":
 			ui_starter_choice = 0;
@@ -325,6 +423,29 @@ function ui_dispatch_button(_id) {
 		case "go_menu":
 			net_close_all();
 			return;
+	}
+
+	// Parameterized Local FPS Preset Actions (60 / 144 / 240 FPS)
+	if (string_pos("cfg_fps_", _id) == 1) {
+		ui_set_fps_preset(real(string_delete(_id, 1, 8)));
+		return;
+	}
+
+	// Parameterized Roguelike Shop Actions
+	if (string_pos("rg_shop_card_", _id) == 1) {
+		var _cs = real(string_delete(_id, 1, 13));
+		net_client_send_action({ kind: "SHOP_PICK_CARD", slot_idx: _cs });
+		return;
+	} else if (string_pos("rg_shop_relic_", _id) == 1) {
+		var _rs = real(string_delete(_id, 1, 14));
+		net_client_send_action({ kind: "SHOP_PICK_RELIC", slot_idx: _rs });
+		return;
+	} else if (string_pos("rg_rm_card_", _id) == 1) {
+		var _ruid = real(string_delete(_id, 1, 11));
+		ui_run_deck_open = false;
+		ui_run_deck_remove_mode = false;
+		net_client_send_action({ kind: "SHOP_REMOVE_CARD", card_uid: _ruid });
+		return;
 	}
 
 	// Parameterized Lobby Seat Actions
@@ -366,6 +487,8 @@ function ui_step_input() {
 		ui_help_open = !ui_help_open;
 		if (ui_help_open) {
 			esc_menu_open = false;
+			ui_run_deck_open = false;
+			ui_run_deck_remove_mode = false;
 			ui_music_dragging = false;
 			ui_volume_dragging = false;
 			sfx_modal_open();
@@ -373,17 +496,29 @@ function ui_step_input() {
 			sfx_modal_close();
 		}
 	}
-	if (ui_focus_field == "" && is_connected && client_state != undefined && client_state.phase >= PHASE_BIDDING && client_state.phase <= PHASE_PLAY && keyboard_check_pressed(ord("L"))) {
+	if (ui_focus_field == "" && is_connected && client_state != undefined && ((client_state.phase >= PHASE_BIDDING && client_state.phase <= PHASE_PLAY) || client_state.phase == PHASE_BLIND_BID) && keyboard_check_pressed(ord("L"))) {
 		ui_history_open = !ui_history_open;
 		if (ui_history_open) sfx_modal_open(); else sfx_modal_close();
 	}
-	if (is_connected && client_state != undefined && client_state.phase >= PHASE_BIDDING && client_state.phase <= PHASE_PLAY && keyboard_check_pressed(vk_tab)) {
-		ui_deck_tracker_open = !ui_deck_tracker_open;
-		if (ui_deck_tracker_open) sfx_modal_open(); else sfx_modal_close();
+	if (is_connected && client_state != undefined && keyboard_check_pressed(vk_tab)) {
+		if (variable_struct_exists(client_state, "mode_id") && client_state.mode_id == MODE_ROGUELIKE) {
+			if (!esc_menu_open && !ui_help_open && client_state.phase != PHASE_RUN_END) {
+				ui_run_deck_remove_mode = false;
+				ui_run_deck_open = !ui_run_deck_open;
+				if (ui_run_deck_open) sfx_modal_open(); else sfx_modal_close();
+			}
+		} else if (client_state.phase >= PHASE_BIDDING && client_state.phase <= PHASE_PLAY) {
+			ui_deck_tracker_open = !ui_deck_tracker_open;
+			if (ui_deck_tracker_open) sfx_modal_open(); else sfx_modal_close();
+		}
 	}
 	if (keyboard_check_pressed(vk_escape)) {
 		if (is_connected && client_state != undefined) {
-			if (ui_help_open) {
+			if (ui_run_deck_open) {
+				ui_run_deck_open = false;
+				ui_run_deck_remove_mode = false;
+				sfx_modal_close();
+			} else if (ui_help_open) {
 				ui_help_open = false;
 				sfx_modal_close();
 			} else {
@@ -402,7 +537,7 @@ function ui_step_input() {
 	}
 
 	// 3. Spacebar ready shortcut on Reveal / Game Over
-	if (is_connected && client_state != undefined && !esc_menu_open && !ui_help_open && !client_state.match_paused && ui_focus_field == "" && reveal_finale_done) {
+	if (is_connected && client_state != undefined && !esc_menu_open && !ui_help_open && !ui_run_deck_open && !client_state.match_paused && ui_focus_field == "" && reveal_finale_done) {
 		if (keyboard_check_pressed(vk_space)) {
 			var _am_ready = client_state.players[client_state.your_seat].ready_next;
 			if (!_am_ready) {
@@ -492,10 +627,10 @@ function ui_step_input() {
 
 	// 7. Hand card hover, deterministic preview cache, click & 1-6 shortcuts
 	hovered_card_uid = -1;
-	var _modal_blocking = esc_menu_open || ui_help_open || ui_music_dragging || ui_volume_dragging;
+	var _modal_blocking = esc_menu_open || ui_help_open || ui_run_deck_open || ui_music_dragging || ui_volume_dragging;
 	if (is_connected && client_state != undefined && !_modal_blocking && !client_state.match_paused) {
 		var _st = client_state;
-		if (_st.phase >= PHASE_BIDDING && _st.phase <= PHASE_PLAY) {
+		if ((_st.phase >= PHASE_BIDDING && _st.phase <= PHASE_PLAY) || _st.phase == PHASE_BLIND_BID) {
 			var _hand = _st.my_hand;
 			var _n = array_length(_hand);
 			var _hl = ui_get_hand_layout(_n);

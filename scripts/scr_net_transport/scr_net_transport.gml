@@ -72,6 +72,8 @@ function net_close_all() {
 	ui_volume_dragging = false;
 	ui_input_blocked = false;
 	ui_deck_tracker_open = false;
+	ui_run_deck_open = false;
+	ui_run_deck_remove_mode = false;
 	ui_history_open = false;
 	ui_menu_modal = "";
 	ui_help_tab = 0;
@@ -94,6 +96,18 @@ function net_start_solo_bots() {
 	server_init_match(local_nick);
 	my_seat = 0;
 	server_handle_action(0, { kind: "TOGGLE_SOLO_BOTS" });
+	status_banner = "";
+	return true;
+}
+
+function net_start_roguelike_solo() {
+	net_save_settings();
+	net_close_all();
+	is_host = true;
+	is_connected = true;
+	server_init_match(local_nick);
+	my_seat = 0;
+	rg_start_run();
 	status_banner = "";
 	return true;
 }
@@ -254,16 +268,21 @@ function client_apply_state(_state) {
 	var _phase_changed = variable_struct_exists(_state, "phase") && (_state.phase != local_prev_phase);
 	var _seat_changed = variable_struct_exists(_state, "your_seat") && (_state.your_seat != local_prev_seat);
 	var _mid = variable_struct_exists(_state, "mod_id") ? _state.mod_id : MOD_HOT_START;
-	var _min_lim = modifier_get_min_limit(_mid);
-	var _max_lim = modifier_get_max_limit(_mid);
+	var _is_rg_st = (variable_struct_exists(_state, "mode_id") && _state.mode_id == MODE_ROGUELIKE);
+	var _min_lim = _is_rg_st ? rg_get_limit_bounds(_mid).min_lim : modifier_get_min_limit(_mid);
+	var _max_lim = _is_rg_st
+		? ((variable_struct_exists(_state, "boss_limit_max") && _state.boss_limit_max > 0) ? _state.boss_limit_max : rg_get_limit_bounds(_mid).max_lim)
+		: modifier_get_max_limit(_mid);
+	if (_min_lim > _max_lim) _min_lim = _max_lim;
 
 	var _max_stake = variable_struct_exists(_state, "max_stake") ? max(1, _state.max_stake) : STAKE_MAX;
 
 	if (_phase_changed || _seat_changed) {
+		ui_run_deck_remove_mode = false;
 		ui_starter_choice = 0;
 		var _cb = variable_struct_exists(_state, "current_bid") ? _state.current_bid : 0;
 		ui_bid_input = clamp(_cb + 1, 1, _max_stake);
-		ui_limit_input = clamp(14, _min_lim, _max_lim);
+		ui_limit_input = clamp(_is_rg_st ? 12 : 14, _min_lim, _max_lim);
 		if (variable_struct_exists(_state, "phase")) local_prev_phase = _state.phase;
 		if (variable_struct_exists(_state, "your_seat")) local_prev_seat = _state.your_seat;
 	} else if (variable_struct_exists(_state, "phase") && _state.phase == PHASE_BIDDING) {
@@ -273,7 +292,7 @@ function client_apply_state(_state) {
 	// Recompute Deck Tracker cache ONCE per state update (never in Step/Draw)
 	ui_hover_preview_uid = -1;
 	ui_hover_preview_cache = undefined;
-	if (variable_struct_exists(_state, "phase") && _state.phase >= PHASE_BIDDING && _state.phase <= PHASE_PLAY) {
+	if (!_is_rg_st && variable_struct_exists(_state, "phase") && _state.phase >= PHASE_BIDDING && _state.phase <= PHASE_PLAY) {
 		ui_tracker_cache = tactical_build_deck_tracker(_state);
 	} else {
 		ui_tracker_cache = undefined;

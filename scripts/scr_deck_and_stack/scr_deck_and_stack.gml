@@ -53,6 +53,25 @@ function deck_shuffle_array(_arr) {
 	return _arr;
 }
 
+function deck_draw_from_piles(_draw_pile, _discard_pile) {
+	var _reshuffled = false;
+	if (array_length(_draw_pile) == 0) {
+		if (array_length(_discard_pile) > 0) {
+			for (var _i = 0; _i < array_length(_discard_pile); _i++) {
+				array_push(_draw_pile, _discard_pile[_i]);
+			}
+			array_resize(_discard_pile, 0);
+			deck_shuffle_array(_draw_pile);
+			_reshuffled = true;
+		} else {
+			return { card: undefined, reshuffled: false };
+		}
+	}
+	var _card = _draw_pile[0];
+	array_delete(_draw_pile, 0, 1);
+	return { card: _card, reshuffled: _reshuffled };
+}
+
 function stack_evaluate(_raw_plays, _mod_id, _base_limit = LIMIT_MAX, _hooks = undefined) {
 	var _mdef = modifier_get(_mod_id);
 	var _echo = _mdef.special_echo_bonus;
@@ -62,11 +81,24 @@ function stack_evaluate(_raw_plays, _mod_id, _base_limit = LIMIT_MAX, _hooks = u
 	var _suppressed_flags = array_create(_n, false);
 	var _emp_armed = false;
 
+	var _has_hooks   = is_struct(_hooks);
+	var _hook_owner  = (_has_hooks && variable_struct_exists(_hooks, "owner_seat")) ? _hooks.owner_seat : 0;
+	var _h_zero_lim  = (_has_hooks && variable_struct_exists(_hooks, "zero_limit_bonus")) ? _hooks.zero_limit_bonus : 0;
+	var _h_zero_bank = (_has_hooks && variable_struct_exists(_hooks, "zero_bank_delta")) ? _hooks.zero_bank_delta : 0;
+	var _h_heavy_lim = (_has_hooks && variable_struct_exists(_hooks, "heavy_limit_bonus")) ? _hooks.heavy_limit_bonus : 0;
+	var _h_mult_val  = (_has_hooks && variable_struct_exists(_hooks, "mult_value")) ? _hooks.mult_value : 2;
+	var _h_echo_lim  = (_has_hooks && variable_struct_exists(_hooks, "first_special_limit_bonus")) ? _hooks.first_special_limit_bonus : 0;
+	var _h_echo_bst  = (_has_hooks && variable_struct_exists(_hooks, "first_special_boost_reduce")) ? _hooks.first_special_boost_reduce : 0;
+	var _h_skip_bank = (_has_hooks && variable_struct_exists(_hooks, "skip_bank_delta")) ? _hooks.skip_bank_delta : 0;
+	var _h_reset_div = (_has_hooks && variable_struct_exists(_hooks, "reset_divisor")) ? _hooks.reset_divisor : 2;
+
 	// Step A: Forward pass for one-shot EMP suppression and Undo reduction
 	for (var _i = 0; _i < _n; _i++) {
 		var _play = _raw_plays[_i];
 		var _card = _play.card;
 		var _rw = variable_struct_exists(_play, "rolled_weight") ? _play.rolled_weight : 0;
+		var _pseat = variable_struct_exists(_play, "seat") ? _play.seat : -1;
+		var _pfrozen = (variable_struct_exists(_play, "frozen_to_limit") && _play.frozen_to_limit);
 		var _sup = _emp_armed;
 		_emp_armed = false;
 		if (_sup) {
@@ -87,21 +119,27 @@ function stack_evaluate(_raw_plays, _mod_id, _base_limit = LIMIT_MAX, _hooks = u
 				}
 			}
 			var _uw = mod_apply_special_echo(_card.weight, _echo);
-			if (_uw != 0) {
+			if (_uw != 0 || (_has_hooks && _pseat == _hook_owner && (_h_echo_lim > 0 || _h_echo_bst > 0))) {
 				array_push(_active_nodes, {
+					seat: _pseat,
 					card_type: CARD_VIRTUAL_WEIGHT,
 					weight: _card.weight,
 					rolled_weight: 0,
 					suppressed: true,
+					counts_as_special: true,
+					frozen_to_limit: _pfrozen,
 					source_idx: _i
 				});
 			}
 		} else {
 			array_push(_active_nodes, {
+				seat: _pseat,
 				card_type: _card.card_type,
 				weight: _card.weight,
 				rolled_weight: _rw,
 				suppressed: _sup,
+				counts_as_special: false,
+				frozen_to_limit: _pfrozen,
 				source_idx: _i
 			});
 		}
@@ -115,6 +153,8 @@ function stack_evaluate(_raw_plays, _mod_id, _base_limit = LIMIT_MAX, _hooks = u
 	var _has_prev_card = false;
 	var _prev_delta = 0;
 	var _prev_was_reset = false;
+	var _owner_echo_used = false;
+	var _hook_boost_reduction = 0;
 
 	var _m = array_length(_active_nodes);
 	for (var _k = 0; _k < _m; _k++) {
@@ -122,19 +162,38 @@ function stack_evaluate(_raw_plays, _mod_id, _base_limit = LIMIT_MAX, _hooks = u
 		var _in_mult = _next_mult;
 		_next_mult = 1;
 		var _sup = _node.suppressed;
+		var _is_owner = (_has_hooks && _node.seat == _hook_owner);
 		var _before = _bank_val;
 		var _is_reset_now = false;
+
+		if (_is_owner && !_owner_echo_used) {
+			var _is_node_spec = (_node.card_type != CARD_NORMAL) && ((!_sup && _node.card_type != CARD_VIRTUAL_WEIGHT) || _node.counts_as_special);
+			if (_is_node_spec) {
+				_owner_echo_used = true;
+				if (_h_echo_lim > 0) _eff_limit += _h_echo_lim;
+				if (_h_echo_bst > 0) _hook_boost_reduction += _h_echo_bst;
+			}
+		}
 
 		switch (_node.card_type) {
 			case CARD_NORMAL:
 				if (_node.weight == 0 && _mdef.zero_override < 0) {
-					if (!_sup) _eff_limit += 2;
+					if (!_sup) {
+						_eff_limit += 2 + (_is_owner ? _h_zero_lim : 0);
+						if (_is_owner && _h_zero_bank != 0) _bank_val += _h_zero_bank;
+					}
 				} else {
 					var _nv = (_node.weight == 0 && _mdef.zero_override >= 0) ? _mdef.zero_override : (_node.weight + _mdef.base_add);
 					_bank_val += _nv * _in_mult;
+					if (_node.weight == 0 && !_sup && _is_owner && _h_zero_bank != 0) {
+						_bank_val += _h_zero_bank;
+					}
 				}
 				break;
 			case CARD_HEAVY:
+				if (_is_owner && !_sup && _h_heavy_lim > 0) {
+					_eff_limit += _h_heavy_lim;
+				}
 				var _hw = mod_apply_special_echo(_node.weight, _echo);
 				var _eff_base = _hw * _in_mult;
 				var _bank_after = _bank_val + _eff_base;
@@ -147,7 +206,7 @@ function stack_evaluate(_raw_plays, _mod_id, _base_limit = LIMIT_MAX, _hooks = u
 			case CARD_MULTIPLIER:
 				var _mw_v = mod_apply_special_echo(_node.weight, _echo);
 				_bank_val += _mw_v * _in_mult;
-				if (!_sup) _next_mult = 2;
+				if (!_sup) _next_mult = _is_owner ? _h_mult_val : 2;
 				break;
 			case CARD_REDUCE:
 				var _rw_raw = _sup ? 0 : _node.weight;
@@ -165,14 +224,20 @@ function stack_evaluate(_raw_plays, _mod_id, _base_limit = LIMIT_MAX, _hooks = u
 				if (_sup) {
 					_bank_val += _res_v * _in_mult;
 				} else {
-					_bank_val = floor(_bank_val / 2) + (_res_v * _in_mult);
+					var _rdiv = (_is_owner && _h_reset_div > 2) ? _h_reset_div : 2;
+					var _halved = (_rdiv > 2 && _bank_val <= 0) ? floor(_bank_val / 2) : floor(_bank_val / _rdiv);
+					_bank_val = _halved + (_res_v * _in_mult);
 					_is_reset_now = true;
 				}
 				break;
 			case CARD_SKIP:
-			case CARD_NULL:
 				var _sk_v = mod_apply_special_echo(_node.weight, _echo);
 				_bank_val += _sk_v * _in_mult;
+				if (_is_owner && !_sup && _h_skip_bank != 0) _bank_val += _h_skip_bank;
+				break;
+			case CARD_NULL:
+				var _nl_v = mod_apply_special_echo(_node.weight, _echo);
+				_bank_val += _nl_v * _in_mult;
 				break;
 			case CARD_CLAMP:
 				var _cl_v = mod_apply_special_echo(_node.weight, _echo);
@@ -203,6 +268,10 @@ function stack_evaluate(_raw_plays, _mod_id, _base_limit = LIMIT_MAX, _hooks = u
 				break;
 		}
 
+		if (_node.frozen_to_limit && _bank_val > _eff_limit) {
+			_bank_val = _eff_limit;
+		}
+
 		if (_node.card_type != CARD_VIRTUAL_WEIGHT) {
 			_has_prev_card = true;
 			if (_is_reset_now) {
@@ -222,7 +291,8 @@ function stack_evaluate(_raw_plays, _mod_id, _base_limit = LIMIT_MAX, _hooks = u
 		turn_dir: _turn_dir,
 		emp_active: _emp_armed,
 		undone_flags: _undone_flags,
-		suppressed_flags: _suppressed_flags
+		suppressed_flags: _suppressed_flags,
+		hook_boost_reduction: _hook_boost_reduction
 	};
 }
 
@@ -321,13 +391,24 @@ function tactical_eval_hover_preview(_st, _hover_card) {
 	var _tlen = array_length(_tplays);
 	var _cand = array_create(_tlen + 1);
 	for (var _i = 0; _i < _tlen; _i++) {
-		_cand[_i] = { card: _tplays[_i].card, rolled_weight: _tplays[_i].rolled_weight };
+		_cand[_i] = {
+			seat: _tplays[_i].seat,
+			card: _tplays[_i].card,
+			rolled_weight: _tplays[_i].rolled_weight,
+			frozen_to_limit: (variable_struct_exists(_tplays[_i], "frozen_to_limit") && _tplays[_i].frozen_to_limit)
+		};
 	}
-	_cand[_tlen] = { card: _hover_card, rolled_weight: 0 };
-	var _ev = stack_evaluate(_cand, _st.mod_id, _st.round_limit);
+	_cand[_tlen] = { seat: _st.your_seat, card: _hover_card, rolled_weight: 0 };
+	var _hooks = (variable_struct_exists(_st, "mode_id") && _st.mode_id == MODE_ROGUELIKE && variable_struct_exists(_st, "relics"))
+		? rg_build_stack_hooks(_st.relics, _st.your_seat)
+		: undefined;
+	var _ev = stack_evaluate(_cand, _st.mod_id, _st.round_limit, _hooks);
+	var _would_bust = (_ev.bank > _ev.effective_limit);
+	var _sn_save = (_would_bust && variable_struct_exists(_st, "safety_net_ready") && _st.safety_net_ready);
 	return {
-		self_bust: (_ev.bank > _ev.effective_limit),
-		preview_bank: _ev.bank,
+		self_bust: (_would_bust && !_sn_save),
+		safety_net_save: _sn_save,
+		preview_bank: _sn_save ? _ev.effective_limit : _ev.bank,
 		preview_eff_limit: _ev.effective_limit
 	};
 }

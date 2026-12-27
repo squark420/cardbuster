@@ -7,6 +7,7 @@ prev_win_h = -1;
 prev_res_preset = -1;
 
 display_res_preset = 0; // 0 = 1920x1080 (default), 1 = 2560x1440 (1440p)
+display_fps_preset = 0; // 0 = 60 FPS (default), 1 = 144 FPS, 2 = 240 FPS
 is_borderless_fs = true; // Default: Borderless Fullscreen (safe against DXGI 0x80070005)
 ui_load_display_settings();
 

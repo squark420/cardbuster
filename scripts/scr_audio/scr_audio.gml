@@ -141,6 +141,7 @@ function audio_sfx_init() {
 	sfx_card_land_cd = 0;
 	sfx_queue = [];
 	sfx_last_timer_tick = -1;
+	audio_fixed_accum = 0.0;
 
 	music_inst = -1;
 	music_fadeout_inst = -1;
@@ -280,9 +281,16 @@ function audio_toggle_mute() {
 	audio_save_settings();
 }
 
-function audio_pan_for_seat(_seat, _viewer_seat) {
+function audio_pan_for_seat(_seat, _viewer_seat, _seat_count = 4) {
 	if (_seat < 0 || _viewer_seat < 0) return 0;
-	var _rel = (_seat - _viewer_seat + 4) mod 4;
+	var _sc = clamp(floor(_seat_count), 2, 4);
+	var _rel = ((_seat - _viewer_seat) mod _sc + _sc) mod _sc;
+	if (_sc == 2) return 0;
+	if (_sc == 3) {
+		if (_rel == 1) return -1;
+		if (_rel == 2) return 1;
+		return 0;
+	}
 	if (_rel == 1) return -1;
 	if (_rel == 3) return 1;
 	return 0;
@@ -328,76 +336,79 @@ function sfx_queue_sound(_snd, _gain, _pitch, _pan = 0, _delay_frames = 3) {
 }
 
 function audio_sfx_step() {
-	if (sfx_hover_cd > 0) sfx_hover_cd--;
-	if (sfx_ui_hover_cd > 0) sfx_ui_hover_cd--;
-	if (sfx_card_land_cd > 0) sfx_card_land_cd--;
+	var _dt = min(delta_time / 1000000.0, 0.1);
+	audio_fixed_accum = min(audio_fixed_accum + _dt, 0.1);
+	var _step_sec = 1.0 / 60.0;
+	var _ticks = 0;
+	while (audio_fixed_accum >= _step_sec && _ticks < 4) {
+		audio_fixed_accum -= _step_sec;
+		_ticks++;
 
-	// Process delayed Layer-2 SFX queue
-	for (var _i = array_length(sfx_queue) - 1; _i >= 0; _i--) {
-		var _q = sfx_queue[_i];
-		_q.frames--;
-		if (_q.frames <= 0) {
-			sfx_play(_q.snd, _q.gain, _q.pitch, _q.pan);
-			array_delete(sfx_queue, _i, 1);
-		}
-	}
+		if (sfx_hover_cd > 0) sfx_hover_cd--;
+		if (sfx_ui_hover_cd > 0) sfx_ui_hover_cd--;
+		if (sfx_card_land_cd > 0) sfx_card_land_cd--;
 
-	// Finish crossfade-out track stop
-	if (music_fadeout_timer > 0) {
-		music_fadeout_timer--;
-		if (music_fadeout_timer <= 0) {
-			if (music_fadeout_inst >= 0 && audio_is_playing(music_fadeout_inst)) {
-				audio_stop_sound(music_fadeout_inst);
+		for (var _i = array_length(sfx_queue) - 1; _i >= 0; _i--) {
+			var _q = sfx_queue[_i];
+			_q.frames--;
+			if (_q.frames <= 0) {
+				sfx_play(_q.snd, _q.gain, _q.pitch, _q.pan);
+				array_delete(sfx_queue, _i, 1);
 			}
-			music_fadeout_inst = -1;
 		}
-	}
 
-	// Smooth music ducking
-	if (abs(music_duck_factor - music_duck_target) > 0.005) {
-		music_duck_factor = lerp(music_duck_factor, music_duck_target, 0.08);
-		audio_apply_music_gain(0);
-	} else if (music_duck_factor != music_duck_target) {
-		music_duck_factor = music_duck_target;
-		audio_apply_music_gain(0);
-	}
-
-	// Smooth dynamic LPF2 cutoff on Music Bus (exponential feel in log-freq space)
-	if (abs(music_lpf_freq - music_lpf_target) > 4.0) {
-		music_lpf_freq = exp(lerp(ln(max(music_lpf_freq, 350.0)), ln(max(music_lpf_target, 350.0)), 0.14));
-		if (variable_instance_exists(id, "music_lpf_fx")) {
-			music_lpf_fx.cutoff = clamp(music_lpf_freq, 350.0, 20000.0);
+		if (music_fadeout_timer > 0) {
+			music_fadeout_timer--;
+			if (music_fadeout_timer <= 0) {
+				if (music_fadeout_inst >= 0 && audio_is_playing(music_fadeout_inst)) {
+					audio_stop_sound(music_fadeout_inst);
+				}
+				music_fadeout_inst = -1;
+			}
 		}
-	} else if (music_lpf_freq != music_lpf_target) {
-		music_lpf_freq = music_lpf_target;
-		if (variable_instance_exists(id, "music_lpf_fx")) {
-			music_lpf_fx.cutoff = clamp(music_lpf_freq, 350.0, 20000.0);
-		}
-	}
 
-	// High-tension ambient loop driven by bank_risk_lerp / Reveal
-	var _t_goal = audio_muted ? 0.0 : (tension_target * 0.35 * audio_sfx_gain_curve(sfx_volume));
-	tension_gain_lerp = lerp(tension_gain_lerp, _t_goal, 0.08);
-	var _t_snd = asset_get_index("snd_amb_tension_loop");
-	if (tension_gain_lerp > 0.005 && _t_snd >= 0 && audio_exists(_t_snd)) {
-		if (tension_inst < 0 || !audio_is_playing(tension_inst)) {
-			if (sfx_em_center >= 0) {
-				tension_inst = audio_play_sound_on(sfx_em_center, _t_snd, true, 5, tension_gain_lerp, 0, 1.0);
+		if (abs(music_duck_factor - music_duck_target) > 0.005) {
+			music_duck_factor = lerp(music_duck_factor, music_duck_target, 0.08);
+			audio_apply_music_gain(0);
+		} else if (music_duck_factor != music_duck_target) {
+			music_duck_factor = music_duck_target;
+			audio_apply_music_gain(0);
+		}
+
+		if (abs(music_lpf_freq - music_lpf_target) > 4.0) {
+			music_lpf_freq = exp(lerp(ln(max(music_lpf_freq, 350.0)), ln(max(music_lpf_target, 350.0)), 0.14));
+			if (variable_instance_exists(id, "music_lpf_fx")) {
+				music_lpf_fx.cutoff = clamp(music_lpf_freq, 350.0, 20000.0);
+			}
+		} else if (music_lpf_freq != music_lpf_target) {
+			music_lpf_freq = music_lpf_target;
+			if (variable_instance_exists(id, "music_lpf_fx")) {
+				music_lpf_fx.cutoff = clamp(music_lpf_freq, 350.0, 20000.0);
+			}
+		}
+
+		var _t_goal = audio_muted ? 0.0 : (tension_target * 0.35 * audio_sfx_gain_curve(sfx_volume));
+		tension_gain_lerp = lerp(tension_gain_lerp, _t_goal, 0.08);
+		var _t_snd = asset_get_index("snd_amb_tension_loop");
+		if (tension_gain_lerp > 0.005 && _t_snd >= 0 && audio_exists(_t_snd)) {
+			if (tension_inst < 0 || !audio_is_playing(tension_inst)) {
+				if (sfx_em_center >= 0) {
+					tension_inst = audio_play_sound_on(sfx_em_center, _t_snd, true, 5, tension_gain_lerp, 0, 1.0);
+				} else {
+					tension_inst = audio_play_sound(_t_snd, 5, true, tension_gain_lerp, 0, 1.0);
+				}
 			} else {
-				tension_inst = audio_play_sound(_t_snd, 5, true, tension_gain_lerp, 0, 1.0);
+				audio_sound_gain(tension_inst, tension_gain_lerp, 0);
 			}
-		} else {
-			audio_sound_gain(tension_inst, tension_gain_lerp, 0);
+		} else if (tension_gain_lerp <= 0.002 && tension_inst >= 0) {
+			if (audio_is_playing(tension_inst)) audio_stop_sound(tension_inst);
+			tension_inst = -1;
 		}
-	} else if (tension_gain_lerp <= 0.002 && tension_inst >= 0) {
-		if (audio_is_playing(tension_inst)) audio_stop_sound(tension_inst);
-		tension_inst = -1;
-	}
 
-	// Auto-advance playlist when current track ends
-	if (array_length(music_tracks) > 0) {
-		if (music_inst < 0 || !audio_is_playing(music_inst)) {
-			audio_next_track(650);
+		if (array_length(music_tracks) > 0) {
+			if (music_inst < 0 || !audio_is_playing(music_inst)) {
+				audio_next_track(650);
+			}
 		}
 	}
 }
@@ -479,6 +490,14 @@ function sfx_select_card(_is_now_selected) {
 
 function sfx_round_deal() {
 	sfx_play(snd_deck_shuffle, 0.68, random_range(0.98, 1.03), 0);
+}
+
+function sfx_card_draw(_is_deal = false, _idx = 0, _pan = 0, _is_opp = false) {
+	var _pool_n = array_length(sfx_card_slide_pool);
+	var _snd = (_pool_n > 0) ? sfx_card_slide_pool[_idx mod _pool_n] : snd_card_slide_1;
+	var _gain = _is_opp ? 0.24 : (_is_deal ? 0.34 : 0.48);
+	var _pitch = _is_deal ? clamp(0.95 + _idx * 0.03, 0.92, 1.18) : random_range(1.02, 1.12);
+	sfx_play(_snd, _gain, _pitch, _pan);
 }
 
 function sfx_deck_reshuffle() {

@@ -7,7 +7,7 @@ function ui_draw_settings_modal(_in_match) {
 	draw_set_alpha(1.0);
 
 	var _pw = 460;
-	var _ph = _in_match ? 512 : 426;
+	var _ph = _in_match ? 574 : 488;
 	var _px = (1280 - _pw) * 0.5;
 	var _py = (720 - _ph) * 0.5;
 
@@ -48,11 +48,25 @@ function ui_draw_settings_modal(_in_match) {
 	ui_draw_button_fit("cfg_fs_0", _px + 236, _py + 332, 196, 36, "WINDOWED", true,
 		!is_borderless_fs ? make_color_rgb(12, 32, 46) : ui_col_elev(), !is_borderless_fs ? ui_col_cyan() : ui_col_brd_hi(), ui_font_sm);
 
+	draw_set_font(ui_font_xs);
+	draw_set_halign(fa_left);
+	draw_set_valign(fa_top);
+	draw_set_color(ui_col_txt_sec());
+	ui_text(_px + 28, _py + 378, "FRAME RATE (LOCAL FPS)");
+
+	var _fps_cur = variable_instance_exists(id, "display_fps_preset") ? display_fps_preset : 0;
+	var _fps_lbls = ["60 FPS", "144 FPS", "240 FPS"];
+	for (var _fi = 0; _fi < 3; _fi++) {
+		var _fsel = (_fps_cur == _fi);
+		ui_draw_button_fit("cfg_fps_" + string(_fi), _px + 28 + _fi * 138, _py + 398, 128, 34, _fps_lbls[_fi], true,
+			_fsel ? make_color_rgb(12, 34, 42) : ui_col_elev(), _fsel ? ui_col_mint() : ui_col_brd_hi(), ui_font_sm);
+	}
+
 	if (_in_match) {
-		ui_draw_button("cfg_resume", _px + 28, _py + 392, _pw - 56, 42, "RESUME GAME", true, make_color_rgb(12, 36, 30), ui_col_mint());
-		ui_draw_button("cfg_to_menu", _px + 28, _py + 444, _pw - 56, 42, "EXIT TO MAIN MENU", true, make_color_rgb(30, 10, 17), ui_col_crimson());
+		ui_draw_button("cfg_resume", _px + 28, _py + 454, _pw - 56, 42, "RESUME GAME", true, make_color_rgb(12, 36, 30), ui_col_mint());
+		ui_draw_button("cfg_to_menu", _px + 28, _py + 506, _pw - 56, 42, "EXIT TO MAIN MENU", true, make_color_rgb(30, 10, 17), ui_col_crimson());
 	} else {
-		ui_draw_button("cfg_close", _px + 28, _py + 378, _pw - 56, 36, "CLOSE", true, make_color_rgb(12, 32, 46), ui_col_cyan());
+		ui_draw_button("cfg_close", _px + 28, _py + 442, _pw - 56, 36, "CLOSE", true, make_color_rgb(12, 32, 46), ui_col_cyan());
 	}
 }
 
@@ -136,27 +150,28 @@ function ui_draw_menu() {
 	draw_set_color(ui_col_magenta());
 	ui_text(254, 232, "//");
 	draw_set_color(ui_col_txt_sec());
-	ui_text(282, 232, "TACTICAL STACK");
+	ui_text(282, 232, "SOLO ROGUELIKE");
 
-	var _bx = 120, _by = 304, _bw = 300, _bh = 52, _bgap = 14;
-	ui_draw_menu_btn("menu_solo",     _bx, _by + (_bh + _bgap) * 0, _bw, _bh, "PLAY SOLO",   make_color_rgb(13, 36, 48), ui_col_cyan(),    ui_col_cyan(),    ui_col_txt());
-	ui_draw_menu_btn("menu_mp",       _bx, _by + (_bh + _bgap) * 1, _bw, _bh, "MULTIPLAYER", ui_col_elev(),              ui_col_brd_hi(),  ui_col_txt_sec(), ui_col_txt());
-	ui_draw_menu_btn("menu_settings", _bx, _by + (_bh + _bgap) * 2, _bw, _bh, "SETTINGS",    ui_col_elev(),              ui_col_brd_hi(),  ui_col_txt_sec(), ui_col_txt());
-	ui_draw_menu_btn("menu_quit",     _bx, _by + (_bh + _bgap) * 3, _bw, _bh, "EXIT",        make_color_rgb(24, 10, 16), ui_col_crimson(), ui_col_crimson(), make_color_rgb(242, 186, 198));
+	var _bx = 120, _by = 282, _bw = 300, _bh = 48, _bgap = 12;
+	ui_draw_menu_btn("menu_roguelike", _bx, _by + (_bh + _bgap) * 0, _bw, _bh, "SOLO ROGUELIKE", make_color_rgb(32, 14, 38), ui_col_magenta(), ui_col_magenta(), ui_col_txt());
+	ui_draw_menu_btn("menu_solo",      _bx, _by + (_bh + _bgap) * 1, _bw, _bh, "CLASSIC 2v2",    make_color_rgb(13, 36, 48), ui_col_cyan(),    ui_col_cyan(),    ui_col_txt());
+	ui_draw_menu_btn("menu_mp",        _bx, _by + (_bh + _bgap) * 2, _bw, _bh, "MULTIPLAYER",    ui_col_elev(),              ui_col_brd_hi(),  ui_col_txt_sec(), ui_col_txt());
+	ui_draw_menu_btn("menu_settings",  _bx, _by + (_bh + _bgap) * 3, _bw, _bh, "SETTINGS",       ui_col_elev(),              ui_col_brd_hi(),  ui_col_txt_sec(), ui_col_txt());
+	ui_draw_menu_btn("menu_quit",      _bx, _by + (_bh + _bgap) * 4, _bw, _bh, "EXIT",           make_color_rgb(24, 10, 16), ui_col_crimson(), ui_col_crimson(), make_color_rgb(242, 186, 198));
 
 	if (!_modal_open && status_banner != "") {
 		draw_set_font(ui_font_sm);
 		draw_set_halign(fa_left);
 		draw_set_valign(fa_top);
 		draw_set_color(ui_col_cyan());
-		ui_text_ext(120, 580, status_banner, 16, 360);
+		ui_text_ext(120, 588, status_banner, 16, 360);
 	}
 
 	draw_set_font(ui_font_xs);
 	draw_set_halign(fa_left);
 	draw_set_valign(fa_top);
 	draw_set_color(ui_col_txt_muted());
-	ui_text(120, 672, "v2.5  //  M1 CLASSIC 2v2");
+	ui_text(120, 672, "v2.6  //  M2 SOLO ROGUELIKE");
 
 	ui_draw_corner_brackets(624, 104, 560, 500, 24, ui_col_cyan(), ui_col_magenta(), 0.35);
 
@@ -350,6 +365,8 @@ function ui_draw_pause_overlay(_st) {
 }
 
 function ui_draw_help_overlay() {
+	var _is_rg_help = (client_state != undefined && variable_struct_exists(client_state, "mode_id") && client_state.mode_id == MODE_ROGUELIKE);
+
 	draw_set_alpha(0.84);
 	draw_set_color(c_black);
 	draw_rectangle(0, 0, 1280, 720, false);
@@ -363,7 +380,7 @@ function ui_draw_help_overlay() {
 	draw_set_halign(fa_left);
 	draw_set_valign(fa_top);
 	draw_set_color(ui_col_txt());
-	ui_text(_px + 28, _py + 20, "RULES & GUIDE  //  CLASSIC 2v2");
+	ui_text(_px + 28, _py + 20, _is_rg_help ? "RULES & GUIDE  //  SOLO ROGUELIKE" : "RULES & GUIDE  //  CLASSIC 2v2");
 
 	var _t0 = (ui_help_tab == 0);
 	var _t1 = (ui_help_tab == 1);
@@ -405,18 +422,29 @@ function ui_draw_help_overlay() {
 		draw_set_font(ui_font_xs);
 		draw_set_halign(fa_left);
 		draw_set_valign(fa_top);
-		draw_set_color(ui_col_crimson());
-		ui_text(_px + 48, _py + 144, "CLASSIC 2v2 RULES");
+		draw_set_color(_is_rg_help ? ui_col_magenta() : ui_col_crimson());
+		ui_text(_px + 48, _py + 144, _is_rg_help ? "SOLO ROGUELIKE RULES" : "CLASSIC 2v2 RULES");
 		draw_set_font(ui_font_sm);
 		draw_set_color(ui_col_txt());
-		ui_text_ext(_px + 48, _py + 172,
-			"- Damage: min(4, excess) HP\n\n" +
-			"- Overload: +1 HP when base dmg >= 2 HP\n\n" +
-			"- HP Stake: +1..+8 HP (cap: min HP of both teams)\n\n" +
-			"- Bid reward: set Limit (8-20) and starter\n\n" +
-			"- 66-card deck persists between rounds\n\n" +
-			"- Turn timers: Off / 5s / 10s",
-			18, 384);
+		if (_is_rg_help) {
+			ui_text_ext(_px + 48, _py + 170,
+				"- Chips = HP & Shop currency (0 Chips = defeat)\n\n" +
+				"- 1-Shot Blind Bid (0..+3C): winner sets Limit (8-14)\n\n" +
+				"- Lock-In Fold: fold for half stake before bank >= 50% limit\n\n" +
+				"- Boost: every N+1 cards (1v1: 5) -> +Limit (cap 20), +1C\n\n" +
+				"- Reward Shop: 1 free + 1 paid pick (must keep >= 1 Chip)\n\n" +
+				"- Boss 1v1: House Cut merges decks; Boss Tell shows 2 cards",
+				16, 384);
+		} else {
+			ui_text_ext(_px + 48, _py + 172,
+				"- Damage: min(4, excess) HP\n\n" +
+				"- Overload: +1 HP when base dmg >= 2 HP\n\n" +
+				"- HP Stake: +1..+8 HP (cap: min HP of both teams)\n\n" +
+				"- Bid reward: set Limit (8-20) and starter\n\n" +
+				"- 66-card deck persists between rounds\n\n" +
+				"- Turn timers: Off / 5s / 10s",
+				18, 384);
+		}
 
 		ui_draw_chamfer_box(_px + 468, _py + 124, 424, 304, 8, ui_col_elev(), 0.94, ui_col_brd(), 0.9);
 		draw_set_font(ui_font_xs);
@@ -424,15 +452,27 @@ function ui_draw_help_overlay() {
 		ui_text(_px + 488, _py + 144, "KEYBOARD SHORTCUTS");
 		draw_set_font(ui_font_sm);
 		draw_set_color(ui_col_txt());
-		ui_text_ext(_px + 488, _py + 172,
-			"- 1-6: play card\n\n" +
-			"- Space: Ready (Next round / Rematch)\n\n" +
-			"- Tab: Deck Tracker (unknown card pool)\n\n" +
-			"- L: toggle Action History\n\n" +
-			"- H: toggle this guide\n\n" +
-			"- M / N: mute / next track\n\n" +
-			"- F11 / ESC: Fullscreen / Pause",
-			18, 384);
+		if (_is_rg_help) {
+			ui_text_ext(_px + 488, _py + 172,
+				"- 1-4: play card from hand\n\n" +
+				"- Space: Ready (Next round / Continue)\n\n" +
+				"- Tab: Your Run Deck viewer\n\n" +
+				"- L: toggle Action History\n\n" +
+				"- H: toggle this guide\n\n" +
+				"- M / N: mute / next track\n\n" +
+				"- F11 / ESC: Fullscreen / Pause",
+				18, 384);
+		} else {
+			ui_text_ext(_px + 488, _py + 172,
+				"- 1-6: play card\n\n" +
+				"- Space: Ready (Next round / Rematch)\n\n" +
+				"- Tab: Deck Tracker (unknown card pool)\n\n" +
+				"- L: toggle Action History\n\n" +
+				"- H: toggle this guide\n\n" +
+				"- M / N: mute / next track\n\n" +
+				"- F11 / ESC: Fullscreen / Pause",
+				18, 384);
+		}
 	}
 
 	ui_draw_button("help_close", _px + _pw - 248, _py + _ph - 58, 220, 40, "CLOSE", true, make_color_rgb(12, 32, 46), ui_col_cyan());
